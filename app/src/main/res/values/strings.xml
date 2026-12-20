@@ -37,4 +37,8 @@
     <string name="row_5">row 5</string>
     <string name="_999">999</string>
     <string name="example_n_no_99999">example \n no. 99999</string>
+    <string name="direction_title">Line %1$s — which direction?</string>
+    <string name="direction_message">At this stop this line runs in more than one direction.</string>
+    <string name="all_directions">All directions</string>
+    <string name="choose_direction">Choose direction</string>
 </resources>

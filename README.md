@@ -8,6 +8,10 @@ styled like a station sign, with three themes (Default / Orange / LCD).
 - Tap a sign to refresh it now; signs also refresh automatically every
   30 seconds while the screen is open.
 - Long-press a sign to remove it.
+- If a line serves the stop in more than one direction, the app asks
+  once which direction to show (per line on multi-line signs) and
+  remembers the answer; single-direction lines never prompt.
+  Long-press offers changing the choice when directions exist.
 - The last known departures are cached, so signs show times immediately
   on launch while fresh data loads.
 

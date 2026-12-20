@@ -37,4 +37,8 @@
     <string name="row_5">row 5</string>
     <string name="_999">999</string>
     <string name="example_n_no_99999">example \n no. 99999</string>
+    <string name="direction_title">קו %1$s — לאיזה כיוון?</string>
+    <string name="direction_message">בתחנה הזאת הקו עובר ביותר מכיוון אחד.</string>
+    <string name="all_directions">כל הכיוונים</string>
+    <string name="choose_direction">בחירת כיוון</string>
 </resources>

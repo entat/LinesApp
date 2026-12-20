@@ -113,8 +113,10 @@ public class CurlbusProvider implements ArrivalsProvider {
             }
         }
         arrivals.sort(Comparator.comparingLong(a -> a.etaEpochMillis));
-        result.arrivals = arrivals.size() > 5
-                ? new ArrayList<>(arrivals.subList(0, 5)) : arrivals;
+        // More than the five rows a sign shows, so direction filtering
+        // (and multi-line merging) still has arrivals to work with.
+        result.arrivals = arrivals.size() > 12
+                ? new ArrayList<>(arrivals.subList(0, 12)) : arrivals;
         return result;
     }
 

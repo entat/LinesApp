@@ -148,16 +148,31 @@ public class MainActivity extends AppCompatActivity {
         loadData();
 
         adapter = new SignAdapter(signDataList, isHebrew(this),
-                position -> new AlertDialog.Builder(this)
-                        .setTitle(R.string.remove_sign_title)
-                        .setMessage(R.string.remove_sign_message)
-                        .setPositiveButton(R.string.remove, (dialog, which) -> {
-                            signDataList.remove(position);
-                            saveData();
-                            adapter.notifyDataSetChanged();
-                        })
-                        .setNegativeButton(R.string.cancel, null)
-                        .show(),
+                position -> {
+                    SignData sign = signDataList.get(position);
+                    AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                            .setTitle(R.string.remove_sign_title)
+                            .setMessage(R.string.remove_sign_message)
+                            .setPositiveButton(R.string.remove, (dialog, which) -> {
+                                signDataList.remove(position);
+                                saveData();
+                                adapter.notifyDataSetChanged();
+                            })
+                            .setNegativeButton(R.string.cancel, null);
+                    // Only offered when a line on this sign actually
+                    // runs in more than one direction at this stop.
+                    if (hasDirectionOptions(sign)) {
+                        builder.setNeutralButton(R.string.choose_direction,
+                                (dialog, which) -> {
+                                    for (String line : sign.lines()) {
+                                        sign.resetDirectionChoice(line);
+                                    }
+                                    saveData();
+                                    maybePromptDirections(sign, true);
+                                });
+                    }
+                    builder.show();
+                },
                 // Tap = manual refresh / retry after an error.
                 position -> refreshSign(signDataList.get(position)));
         recyclerView.setAdapter(adapter);
@@ -209,6 +224,78 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private boolean directionDialogShowing;
+
+    private boolean hasDirectionOptions(SignData sign) {
+        for (List<String> destinations : sign.availableDirections.values()) {
+            if (destinations != null && destinations.size() > 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Offers a direction choice only where one is needed: a line whose
+     * arrivals at this stop head to more than one destination, with no
+     * answer recorded yet. Single-direction lines never prompt. On a
+     * multi-line sign each line is asked separately, one short dialog
+     * at a time, over the already-visible sign.
+     */
+    private void maybePromptDirections(SignData sign, boolean force) {
+        if (directionDialogShowing || isFinishing() || isDestroyed()) {
+            return;
+        }
+        for (String line : sign.lines()) {
+            List<String> destinations = sign.availableDirections.get(line);
+            // Force only skips nothing: the caller reset the recorded
+            // answers first, so needsDirectionChoice covers both paths
+            // and an "all directions" answer is never re-asked.
+            boolean needed = sign.needsDirectionChoice(line, destinations);
+            if (needed) {
+                showDirectionDialog(sign, line, destinations, force);
+                return;
+            }
+        }
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    private void showDirectionDialog(SignData sign, String line,
+                                     List<String> destinations, boolean force) {
+        String[] options = new String[destinations.size() + 1];
+        options[0] = getString(R.string.all_directions);
+        for (int i = 0; i < destinations.size(); i++) {
+            options[i + 1] = destinations.get(i);
+        }
+        boolean[] answered = {false};
+        directionDialogShowing = true;
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.direction_title, line))
+                .setMessage(R.string.direction_message)
+                .setItems(options, (dialog, which) -> {
+                    answered[0] = true;
+                    sign.chooseDirection(line,
+                            which == 0 ? null : destinations.get(which - 1));
+                    // Reflect the choice at once, then reload so the
+                    // sign refills with arrivals in that direction.
+                    sign.arrivals = sign.filterByDirection(sign.arrivals);
+                    saveData();
+                    adapter.notifyDataSetChanged();
+                    refreshSign(sign);
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .setOnDismissListener(dialog -> {
+                    directionDialogShowing = false;
+                    if (!answered[0]) {
+                        // Dismissed: all directions, and do not ask again.
+                        sign.chooseDirection(line, null);
+                        saveData();
+                    }
+                    maybePromptDirections(sign, force);
+                })
+                .show();
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     private void refreshSign(SignData sign) {
         sign.state = SignData.State.LOADING;
@@ -223,6 +310,7 @@ public class MainActivity extends AppCompatActivity {
                     sign.applyResult(result);
                     saveData();
                     adapter.notifyDataSetChanged();
+                    maybePromptDirections(sign, false);
                 });
             } catch (ProviderException e) {
                 runOnUiThread(() -> {
@@ -235,14 +323,23 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** Fetches every line on the sign and merges arrivals by time. */
+    /**
+     * Fetches every line on the sign and merges arrivals by time.
+     * Destinations are recorded before filtering, so the direction
+     * choice can be offered exactly when a line serves this stop in
+     * more than one direction; chosen directions then filter arrivals.
+     */
     private ProviderResult fetchAllLines(ArrivalsProvider provider, SignData sign)
             throws ProviderException {
         List<ProviderResult> results = new ArrayList<>();
         ProviderException firstError = null;
         for (String line : sign.lines()) {
             try {
-                results.add(provider.fetch(sign.stopCode, line));
+                ProviderResult result = provider.fetch(sign.stopCode, line);
+                sign.availableDirections.put(line,
+                        SignData.destinationsOf(result.arrivals, line));
+                result.arrivals = sign.filterByDirection(result.arrivals);
+                results.add(result);
             } catch (ProviderException e) {
                 if (e.invalidStop) {
                     throw e;

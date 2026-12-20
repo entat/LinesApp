@@ -1,8 +1,10 @@
 package com.lines.app;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A personal station sign: one line at one stop, with its next arrivals.
@@ -33,10 +35,22 @@ public class SignData {
     public long lastUpdatedEpochMillis;
     /** True when the cached arrivals are planned timetable times, not live. */
     public boolean scheduledOnly;
+    /**
+     * Chosen direction per line: line number -> destination name.
+     * Absent (or null on old saved signs) means all directions, which is
+     * also the only sensible value when the line serves this stop in
+     * one direction only.
+     */
+    public Map<String, String> directionByLine;
+    /** Lines the user was already asked about, so we never nag twice. */
+    public List<String> directionAskedLines;
 
     // Transient UI state, not persisted.
     public transient State state = State.LOADING;
     public transient String errorMessage;
+    /** Destinations seen per line in the latest fetch, before filtering. */
+    public transient Map<String, List<String>> availableDirections =
+            new LinkedHashMap<>();
 
     public SignData() {
     }
@@ -98,6 +112,116 @@ public class SignData {
     /** "39 א" and " 39א " both become "39א", as providers name the line. */
     public static String normalizeLineNumber(String line) {
         return line == null ? "" : line.replaceAll("\\s+", "");
+    }
+
+    /**
+     * Distinct destinations of one line among these arrivals, in order
+     * of first appearance. Near-duplicates (one name containing the
+     * other, e.g. live headsign vs timetable terminal) count as one
+     * direction, so a single-direction line never looks like two.
+     */
+    public static List<String> destinationsOf(List<Arrival> arrivals, String line) {
+        List<String> destinations = new ArrayList<>();
+        if (arrivals == null) {
+            return destinations;
+        }
+        for (Arrival arrival : arrivals) {
+            if (arrival.lineNumber == null
+                    || !arrival.lineNumber.equalsIgnoreCase(line)) {
+                continue;
+            }
+            String dest = Arrival.cleanDestination(arrival.destination);
+            if (dest == null) {
+                continue;
+            }
+            boolean known = false;
+            for (String existing : destinations) {
+                if (sameDirection(existing, dest)) {
+                    known = true;
+                    break;
+                }
+            }
+            if (!known) {
+                destinations.add(dest);
+            }
+        }
+        return destinations;
+    }
+
+    /** Same direction when names match or one contains the other. */
+    static boolean sameDirection(String a, String b) {
+        String left = Arrival.cleanDestination(a);
+        String right = Arrival.cleanDestination(b);
+        if (left == null || right == null) {
+            return false;
+        }
+        return left.equals(right) || left.contains(right) || right.contains(left);
+    }
+
+    public String chosenDirection(String line) {
+        return directionByLine == null ? null : directionByLine.get(line);
+    }
+
+    /**
+     * True only when a choice is actually needed: this line serves the
+     * stop towards more than one destination, nothing is chosen yet,
+     * and the user has not already answered (or dismissed) the question.
+     */
+    public boolean needsDirectionChoice(String line, List<String> destinations) {
+        return destinations != null && destinations.size() > 1
+                && chosenDirection(line) == null
+                && (directionAskedLines == null
+                        || !directionAskedLines.contains(line));
+    }
+
+    /** Records the answer; a null destination means all directions. */
+    public void chooseDirection(String line, String destination) {
+        if (directionByLine == null) {
+            directionByLine = new LinkedHashMap<>();
+        }
+        if (destination == null) {
+            directionByLine.remove(line);
+        } else {
+            directionByLine.put(line, destination);
+        }
+        if (directionAskedLines == null) {
+            directionAskedLines = new ArrayList<>();
+        }
+        if (!directionAskedLines.contains(line)) {
+            directionAskedLines.add(line);
+        }
+    }
+
+    /** Forgets the answer for a line so the choice can be offered again. */
+    public void resetDirectionChoice(String line) {
+        if (directionByLine != null) {
+            directionByLine.remove(line);
+        }
+        if (directionAskedLines != null) {
+            directionAskedLines.remove(line);
+        }
+    }
+
+    /**
+     * Keeps only arrivals heading the chosen way, per line. Lines with
+     * no choice pass through untouched, and arrivals whose destination
+     * the feed did not provide are kept rather than silently dropped.
+     */
+    public List<Arrival> filterByDirection(List<Arrival> arrivals) {
+        if (arrivals == null || directionByLine == null
+                || directionByLine.isEmpty()) {
+            return arrivals;
+        }
+        List<Arrival> kept = new ArrayList<>();
+        for (Arrival arrival : arrivals) {
+            String chosen = arrival.lineNumber == null
+                    ? null : directionByLine.get(arrival.lineNumber);
+            if (chosen == null || arrival.destination == null
+                    || sameDirection(chosen, arrival.destination)) {
+                kept.add(arrival);
+            }
+        }
+        return kept;
     }
 
     public void applyResult(ProviderResult result) {

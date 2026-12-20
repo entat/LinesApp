@@ -1,6 +1,8 @@
 package com.lines.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -35,5 +37,70 @@ public class SignDataTest {
         sign.lineNumber = "80";
         sign.lineNumbers = null;
         assertEquals(Collections.singletonList("80"), sign.lines());
+    }
+
+    private static Arrival arrival(String line, String destination, long eta) {
+        return new Arrival(line, destination, "אגד", eta, true);
+    }
+
+    @Test
+    public void direction_singleDestination_needsNoChoice() {
+        SignData sign = new SignData("39", "9895");
+        java.util.List<Arrival> arrivals = Arrays.asList(
+                arrival("39", "מרכז תחבורתי הארזים", 1),
+                arrival("39", "מרכז תחבורתי הארזים/הורדה", 2));
+        java.util.List<String> destinations =
+                SignData.destinationsOf(arrivals, "39");
+        assertEquals(1, destinations.size());
+        assertFalse(sign.needsDirectionChoice("39", destinations));
+    }
+
+    @Test
+    public void direction_twoDestinations_asksOnceAndFilters() {
+        SignData sign = new SignData(Arrays.asList("39", "80"), "9895");
+        java.util.List<Arrival> arrivals = Arrays.asList(
+                arrival("39", "מרכזית", 1),
+                arrival("39", "הר הצופים", 2),
+                arrival("39", "מרכזית", 3),
+                arrival("80", "אמפיתאטרון", 4));
+        java.util.List<String> destinations =
+                SignData.destinationsOf(arrivals, "39");
+        assertEquals(Arrays.asList("מרכזית", "הר הצופים"), destinations);
+        assertTrue(sign.needsDirectionChoice("39", destinations));
+        // The other line on the sign has one direction: no question.
+        assertFalse(sign.needsDirectionChoice("80",
+                SignData.destinationsOf(arrivals, "80")));
+
+        sign.chooseDirection("39", "הר הצופים");
+        assertFalse(sign.needsDirectionChoice("39", destinations));
+        java.util.List<Arrival> kept = sign.filterByDirection(arrivals);
+        assertEquals(2, kept.size());
+        assertEquals("הר הצופים", kept.get(0).destination);
+        assertEquals("80", kept.get(1).lineNumber);
+    }
+
+    @Test
+    public void direction_allDirectionsAnswer_isNotAskedAgain() {
+        SignData sign = new SignData("39", "9895");
+        java.util.List<String> destinations =
+                Arrays.asList("מרכזית", "הר הצופים");
+        sign.chooseDirection("39", null);
+        assertFalse(sign.needsDirectionChoice("39", destinations));
+        java.util.List<Arrival> arrivals = Arrays.asList(
+                arrival("39", "מרכזית", 1), arrival("39", "הר הצופים", 2));
+        assertEquals(2, sign.filterByDirection(arrivals).size());
+    }
+
+    @Test
+    public void direction_timetableName_matchesLiveName() {
+        SignData sign = new SignData("39", "9895");
+        sign.chooseDirection("39", "מרכזית ירושלים");
+        java.util.List<Arrival> arrivals = Arrays.asList(
+                arrival("39", "מרכזית", 1),
+                arrival("39", "הר הצופים", 2),
+                arrival("39", null, 3));
+        // Short live name matches the chosen terminal; unknown
+        // destinations are kept rather than silently dropped.
+        assertEquals(2, sign.filterByDirection(arrivals).size());
     }
 }
