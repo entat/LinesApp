@@ -75,6 +75,29 @@ public class LastBusTest {
     }
 
     @Test
+    public void truncatedHorizonFilledFromLastWeek() {
+        // Real case, stop 9895 line 39 on 2026-12-20: the source
+        // had loaded only up to 00:04, missing the real 01:14 last
+        // bus, because after-midnight trips sit under the next
+        // date's timetable. Last Sunday's tail, shifted a week,
+        // restores it without duplicating loaded departures.
+        ZonedDateTime dayStart = ZonedDateTime.of(2026, 12, 20, 4, 0,
+                0, 0, ISRAEL);
+        java.util.List<Arrival> actual = Arrays.asList(
+                arrival(at(0, 23, 24)), arrival(at(1, 0, 4)));
+        java.util.List<Arrival> weekAgo = Arrays.asList(
+                arrival(at(-7, 23, 24)), arrival(at(-6, 0, 4)),
+                arrival(at(-6, 1, 14)));
+        java.util.List<Arrival> merged =
+                OpenBusProvider.mergeWeekAgoFallback(actual, weekAgo,
+                        dayStart);
+        assertEquals(3, merged.size());
+        LastBus last = LastBus.pick(merged, at(1, 0, 12), ISRAEL);
+        assertEquals(at(1, 1, 14), last.today.etaEpochMillis);
+        assertFalse(last.todayPassed);
+    }
+
+    @Test
     public void noDeparturesAtAll() {
         LastBus last = LastBus.pick(Collections.emptyList(),
                 at(0, 20, 0), ISRAEL);

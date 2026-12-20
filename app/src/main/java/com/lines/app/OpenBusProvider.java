@@ -64,26 +64,95 @@ public class OpenBusProvider implements ArrivalsProvider {
         // scan. 100 rows covers every direction's last departures
         // even on frequent lines. The caller also prefetches and
         // caches.
-        List<Arrival> all = new ArrayList<>();
+        List<List<Arrival>> days = new ArrayList<>();
         for (int day = 0; day < 2; day++) {
-            ZonedDateTime from = startOfToday.plusDays(day);
-            String url = BASE_URL + "/gtfs_ride_stops/list"
-                    + "?gtfs_stop__code=" + encode(stopCode.trim())
-                    + "&gtfs_route__route_short_name=" + encode(lineNumber.trim())
-                    + "&arrival_time_from=" + encode(from.toOffsetDateTime().toString())
-                    + "&arrival_time_to=" + encode(from.plusDays(1)
-                            .toOffsetDateTime().toString())
-                    + "&limit=100&order_by=" + encode("arrival_time desc");
-            String json;
-            try {
-                json = HttpJsonClient.get(url, 45_000);
-            } catch (ProviderException first) {
-                json = HttpJsonClient.get(url, 45_000);
+            days.add(fetchServiceDay(stopCode, lineNumber,
+                    startOfToday.plusDays(day)));
+        }
+        // After-midnight trips are filed in the source under the
+        // next calendar date, and that date's timetable is loaded
+        // only later (verified 2026-12-21: stop 9895 line 39 ended
+        // at 00:04 while the real last bus was 01:14, and the whole
+        // next day was still empty). An empty tomorrow means the
+        // horizon is truncated, so tonight's after-midnight tail is
+        // missing too. Fill the gap from the same weekday last
+        // week, whose pattern matches (01:14 for line 39), keeping
+        // only departures later than anything actually loaded.
+        if (days.get(1).isEmpty()) {
+            for (int day = 0; day < 2; day++) {
+                ZonedDateTime from = startOfToday.plusDays(day);
+                try {
+                    List<Arrival> weekAgo = fetchServiceDay(stopCode,
+                            lineNumber, from.minusWeeks(1));
+                    days.set(day, mergeWeekAgoFallback(days.get(day),
+                            weekAgo, from));
+                } catch (ProviderException ignored) {
+                    // Keep whatever actually loaded.
+                }
             }
-            all.addAll(parse(json, lineNumber.trim(),
-                    startOfToday.toInstant().toEpochMilli(), true).arrivals);
+        }
+        List<Arrival> all = new ArrayList<>();
+        for (List<Arrival> dayArrivals : days) {
+            all.addAll(dayArrivals);
         }
         return all;
+    }
+
+    private List<Arrival> fetchServiceDay(String stopCode, String lineNumber,
+                                          ZonedDateTime from)
+            throws ProviderException {
+        String url = BASE_URL + "/gtfs_ride_stops/list"
+                + "?gtfs_stop__code=" + encode(stopCode.trim())
+                + "&gtfs_route__route_short_name=" + encode(lineNumber.trim())
+                + "&arrival_time_from=" + encode(from.toOffsetDateTime().toString())
+                + "&arrival_time_to=" + encode(from.plusDays(1)
+                        .toOffsetDateTime().toString())
+                + "&limit=100&order_by=" + encode("arrival_time desc");
+        String json;
+        try {
+            json = HttpJsonClient.get(url, 45_000);
+        } catch (ProviderException first) {
+            json = HttpJsonClient.get(url, 45_000);
+        }
+        // Keep the whole service day, including departures already
+        // gone: the last-bus pick needs the tail, not just upcoming.
+        return parse(json, lineNumber.trim(),
+                from.toInstant().toEpochMilli(), true).arrivals;
+    }
+
+    /**
+     * Shifts last week's same-weekday departures one week forward
+     * and keeps only those later than the latest departure actually
+     * loaded for this service day (all of them when none loaded),
+     * so a truncated horizon gains its missing after-midnight tail
+     * without duplicating or overriding real data. Visible for tests.
+     */
+    static List<Arrival> mergeWeekAgoFallback(List<Arrival> actual,
+                                              List<Arrival> weekAgo,
+                                              ZonedDateTime dayStart) {
+        long dayStartMillis = dayStart.toInstant().toEpochMilli();
+        long dayEndMillis = dayStart.plusDays(1).toInstant().toEpochMilli();
+        long latestActual = Long.MIN_VALUE;
+        for (Arrival arrival : actual) {
+            latestActual = Math.max(latestActual, arrival.etaEpochMillis);
+        }
+        List<Arrival> merged = new ArrayList<>(actual);
+        for (Arrival arrival : weekAgo) {
+            long shifted = ZonedDateTime
+                    .ofInstant(java.time.Instant.ofEpochMilli(
+                            arrival.etaEpochMillis), ISRAEL)
+                    .plusWeeks(1).toInstant().toEpochMilli();
+            if (shifted > latestActual && shifted >= dayStartMillis
+                    && shifted < dayEndMillis) {
+                Arrival copy = new Arrival(arrival.lineNumber,
+                        arrival.destination, arrival.operator, shifted,
+                        arrival.live);
+                copy.destinationEn = arrival.destinationEn;
+                copy.operatorEn = arrival.operatorEn;
+                merged.add(copy);
+            }
+        }
+        return merged;
     }
 
     /** Parses a gtfs_ride_stops response. Visible for tests. */
