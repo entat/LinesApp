@@ -14,6 +14,9 @@ public class ProviderResult {
     public long fetchedAtEpochMillis = System.currentTimeMillis();
     /** Human-readable source name, e.g. "curlbus" or "Open Bus (planned)". */
     public String source;
+    /** True when part of the check failed, so an empty result is not proof of no service. */
+    public boolean incomplete;
+    public ProviderException.Kind errorKind;
 
     /**
      * Merges per-line results for a multi-line sign: arrivals from all
@@ -33,6 +36,12 @@ public class ProviderResult {
             }
             if (result.arrivals != null) {
                 merged.arrivals.addAll(result.arrivals);
+            }
+            if (result.incomplete) {
+                merged.incomplete = true;
+                if (merged.errorKind == null) {
+                    merged.errorKind = result.errorKind;
+                }
             }
             if (!result.scheduledOnly) {
                 merged.scheduledOnly = false;

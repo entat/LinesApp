@@ -103,4 +103,35 @@ public class SignDataTest {
         // destinations are kept rather than silently dropped.
         assertEquals(2, sign.filterByDirection(arrivals).size());
     }
+
+    @Test
+    public void applyResult_inconclusiveEmpty_keepsFutureArrivals() {
+        SignData sign = new SignData("39", "9895");
+        sign.arrivals = new java.util.ArrayList<>(Arrays.asList(
+                new Arrival("39", "מרכזית", "אגד",
+                        System.currentTimeMillis() + 600_000, true)));
+        ProviderResult empty = new ProviderResult();
+        empty.scheduledOnly = true;
+        sign.applyResult(empty);
+        // Not "no departures": previous arrivals stay, marked error.
+        assertEquals(1, sign.arrivals.size());
+        assertEquals(SignData.State.ERROR, sign.state);
+        assertEquals(ProviderException.Kind.SOURCE, sign.errorKind);
+    }
+
+    @Test
+    public void applyResult_conclusiveEmpty_isEmpty() {
+        SignData sign = new SignData("39", "9895");
+        sign.applyResult(new ProviderResult());
+        assertEquals(SignData.State.EMPTY, sign.state);
+    }
+
+    @Test
+    public void providerException_classifiesNetworkAndSource() {
+        assertEquals(ProviderException.Kind.NETWORK,
+                new ProviderException("Network error: timeout",
+                        new java.io.IOException("timeout")).kind);
+        assertEquals(ProviderException.Kind.SOURCE,
+                new ProviderException("HTTP 503 from x").kind);
+    }
 }

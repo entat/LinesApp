@@ -41,7 +41,15 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
             liveError = e;
         }
         try {
-            return planned.fetch(stopCode, lineNumber);
+            ProviderResult plannedResult = planned.fetch(stopCode, lineNumber);
+            if (plannedResult.arrivals.isEmpty() && liveError != null) {
+                // Live check failed and the timetable shows nothing:
+                // that is not proof of no service (the timetable
+                // horizon can be truncated), so report the failure
+                // instead of an empty board.
+                throw liveError;
+            }
+            return plannedResult;
         } catch (ProviderException plannedError) {
             throw liveError != null ? liveError : plannedError;
         }

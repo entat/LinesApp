@@ -172,9 +172,12 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 holder.mainRows[i].setText(withSignFonts(emptyText(sign, language), holder.itemView.getContext()));
                 // Validation failures explain themselves on the sign.
                 String detail = sign.state == SignData.State.ERROR
-                        && sign.errorMessage != null
-                        && !sign.errorMessage.isEmpty()
-                        ? sign.errorMessage : "";
+                        ? errorKindText(sign.errorKind, language)
+                        + ("he".equals(language) ? " · הקש על השלט לנסות שוב"
+                                : "es".equals(language)
+                                ? " · Toca el cartel para reintentar"
+                                : " · Tap the sign to retry")
+                        : "";
                 holder.subRows[i].setText(withSignFonts(detail,
                         holder.itemView.getContext()));
                 holder.subRows[i].setVisibility(detail.isEmpty()
@@ -360,22 +363,42 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         return sb.toString();
     }
 
+    /** What went wrong, in plain words, per failure kind. */
+    static String errorKindText(ProviderException.Kind kind, String language) {
+        boolean hebrew = "he".equals(language);
+        boolean spanish = "es".equals(language);
+        if (kind == ProviderException.Kind.NETWORK) {
+            return hebrew ? "בעיית אינטרנט"
+                    : spanish ? "Problema de internet"
+                    : "Internet problem";
+        }
+        if (kind == ProviderException.Kind.INVALID_STOP) {
+            return hebrew ? "התחנה לא נמצאה"
+                    : spanish ? "Parada no encontrada"
+                    : "Stop not found";
+        }
+        return hebrew ? "מקור הנתונים לא זמין"
+                : spanish ? "Fuente de datos no disponible"
+                : "Data source unavailable";
+    }
+
     private static String emptyText(SignData sign, String language) {
         boolean hebrew = "he".equals(language);
         boolean spanish = "es".equals(language);
         switch (sign.state) {
             case ERROR:
-                return hebrew ? "לא הצלחתי לטעון הגעות"
-                        : spanish ? "No se pudieron cargar las llegadas"
-                        : "Couldn't load arrivals";
+                // Say what failed; never dress a failed check up as
+                // "no departures".
+                return errorKindText(sign.errorKind, language);
             case EMPTY:
-                // Night / Shabbat: no departures is a normal state, not an error.
+                // Only a conclusive check lands here. Night / Shabbat:
+                // no departures is a normal state, not an error.
                 return hebrew ? "אין נסיעות קרובות"
                         : spanish ? "Sin salidas próximas"
                         : "No upcoming departures";
             case LOADING:
             default:
-                return hebrew ? "טוען…" : spanish ? "Cargando…" : "Loading…";
+                return hebrew ? "בודק…" : spanish ? "Comprobando…" : "Checking…";
         }
     }
 
@@ -394,7 +417,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                         ? updating + " · " + freshness(sign, now, language)
                         : updating;
             case ERROR:
-                return (hebrew ? "הקש על השלט כדי לנסות שוב"
+                return errorKindText(sign.errorKind, language) + " · "
+                        + (hebrew ? "הקש על השלט כדי לנסות שוב"
                         : spanish ? "Toca el cartel para reintentar"
                         : "Tap the sign to retry")
                         + (sign.lastUpdatedEpochMillis > 0

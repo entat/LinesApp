@@ -49,6 +49,7 @@ public class SignData {
     // Transient UI state, not persisted.
     public transient State state = State.LOADING;
     public transient String errorMessage;
+    public transient ProviderException.Kind errorKind;
     /** Destinations seen per line in the latest fetch, before filtering. */
     public transient Map<String, List<String>> availableDirections =
             new LinkedHashMap<>();
@@ -229,6 +230,30 @@ public class SignData {
     }
 
     public void applyResult(ProviderResult result) {
+        // An empty result that did not conclusively check everything
+        // (a line failed, or the timetable horizon may be truncated)
+        // must not wipe arrivals that are still in the future: keep
+        // showing them, marked as an error with their age, instead of
+        // claiming there are no departures.
+        boolean inconclusiveEmpty = result.arrivals == null
+                || result.arrivals.isEmpty();
+        if (inconclusiveEmpty && arrivals != null && !arrivals.isEmpty()) {
+            long now = System.currentTimeMillis();
+            boolean hasFuture = false;
+            for (Arrival arrival : arrivals) {
+                if (arrival.etaEpochMillis > now) {
+                    hasFuture = true;
+                    break;
+                }
+            }
+            if (hasFuture && (result.incomplete || result.scheduledOnly)) {
+                state = State.ERROR;
+                errorKind = result.errorKind != null ? result.errorKind
+                        : ProviderException.Kind.SOURCE;
+                errorMessage = null;
+                return;
+            }
+        }
         if (result.stopName != null && !result.stopName.isEmpty()) {
             stopName = result.stopName;
         }
@@ -243,6 +268,7 @@ public class SignData {
             operator = arrivals.get(0).operator;
         }
         errorMessage = null;
+        errorKind = null;
         state = arrivals.isEmpty() ? State.EMPTY : State.READY;
     }
 }

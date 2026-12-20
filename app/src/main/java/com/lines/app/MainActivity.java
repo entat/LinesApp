@@ -671,6 +671,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     // Keep showing the cached arrivals, if any, with an error state.
                     sign.state = SignData.State.ERROR;
+                    sign.errorKind = e.kind;
                     sign.errorMessage = e.getMessage();
                     adapter.notifyDataSetChanged();
                 });
@@ -707,7 +708,17 @@ public class MainActivity extends AppCompatActivity {
         if (results.isEmpty() && firstError != null) {
             throw firstError;
         }
-        return ProviderResult.merge(results);
+        ProviderResult merged = ProviderResult.merge(results);
+        if (firstError != null) {
+            // One line failed: an empty board is not proof of no
+            // service, and a non-empty one may be missing that line.
+            if (merged.arrivals.isEmpty()) {
+                throw firstError;
+            }
+            merged.incomplete = true;
+            merged.errorKind = firstError.kind;
+        }
+        return merged;
     }
 
     /** Inline error inside the add-sign dialog, in sign style. */
