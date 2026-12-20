@@ -388,6 +388,17 @@ public class MainActivity extends AppCompatActivity {
                 maybePromptDirections(sign, true);
             });
         }
+        // Reorder: offered only when the move is possible. The
+        // list order is what saveData persists, so the chosen
+        // order survives restarts.
+        if (position > 0) {
+            labels.add(getString(R.string.move_sign_up));
+            actions.add(() -> moveSign(position, -1));
+        }
+        if (position < signDataList.size() - 1) {
+            labels.add(getString(R.string.move_sign_down));
+            actions.add(() -> moveSign(position, 1));
+        }
         labels.add(getString(R.string.remove_sign_title));
         actions.add(() -> new AlertDialog.Builder(this)
                 .setTitle(R.string.remove_sign_title)
@@ -405,6 +416,31 @@ public class MainActivity extends AppCompatActivity {
                         (dialog, which) -> actions.get(which).run())
                 .setNegativeButton(R.string.cancel, null)
                 .show();
+    }
+
+    /** Moves one sign up or down and saves the new order. */
+    @SuppressLint("NotifyDataSetChanged")
+    private void moveSign(int position, int delta) {
+        if (moveInList(signDataList, position, delta) >= 0) {
+            saveData();
+            adapter.notifyDataSetChanged();
+        }
+    }
+
+    /**
+     * Swaps the item at position with its neighbour in the delta
+     * direction. Returns the new position, or -1 when the move
+     * would leave the list.
+     */
+    static <T> int moveInList(List<T> list, int position, int delta) {
+        int target = position + delta;
+        if (position < 0 || position >= list.size()
+                || target < 0 || target >= list.size()) {
+            return -1;
+        }
+        T item = list.remove(position);
+        list.add(target, item);
+        return target;
     }
 
     private String signTitle(SignData sign) {

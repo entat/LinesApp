@@ -56,4 +56,6 @@
     <string name="update_message">La versión %1$s está disponible. ¿Descargarla e instalarla?</string>
     <string name="update_download">Descargar</string>
     <string name="update_later">Más tarde</string>
+    <string name="move_sign_up">Subir</string>
+    <string name="move_sign_down">Bajar</string>
 </resources>

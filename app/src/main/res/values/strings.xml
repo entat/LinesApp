@@ -56,4 +56,6 @@
     <string name="update_message">Version %1$s is available. Download and install it?</string>
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
+    <string name="move_sign_up">Move up</string>
+    <string name="move_sign_down">Move down</string>
 </resources>

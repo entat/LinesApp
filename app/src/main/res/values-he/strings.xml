@@ -56,4 +56,6 @@
     <string name="update_message">גרסה %1$s זמינה. להוריד ולהתקין?</string>
     <string name="update_download">הורדה</string>
     <string name="update_later">אחר כך</string>
+    <string name="move_sign_up">העברה למעלה</string>
+    <string name="move_sign_down">העברה למטה</string>
 </resources>
