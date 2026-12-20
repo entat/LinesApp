@@ -1,9 +1,9 @@
 package com.lines.app;
 
+import android.content.Context;
 import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
-import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -13,9 +13,14 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.io.File;
+import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 
@@ -32,6 +37,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     private static final ZoneId ISRAEL = ZoneId.of("Asia/Jerusalem");
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("HH:mm", Locale.US);
+
+    private Typeface hebrewTypeface;
 
     private final OnSignLongClickListener longClickListener;
     private final OnSignClickListener clickListener;
@@ -64,13 +71,13 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         long now = System.currentTimeMillis();
 
         holder.blueSquare.setText(sign.lineNumber);
-        holder.topWhite.setText(withHebrewFallback(headerText(sign)));
+        holder.topWhite.setText(withHebrewFont(headerText(sign), hebrewTypeface(holder)));
 
         for (int i = 0; i < holder.mainRows.length; i++) {
             if (sign.arrivals != null && i < sign.arrivals.size()) {
                 Arrival arrival = sign.arrivals.get(i);
                 holder.mainRows[i].setText(arrivalMainText(arrival, now));
-                holder.subRows[i].setText(withHebrewFallback(arrivalSubText(arrival)));
+                holder.subRows[i].setText(withHebrewFont(arrivalSubText(arrival), hebrewTypeface(holder)));
             } else if (i == 0 && (sign.arrivals == null || sign.arrivals.isEmpty())) {
                 holder.mainRows[i].setText(emptyText(sign));
                 holder.subRows[i].setText("");
@@ -79,7 +86,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 holder.subRows[i].setText("");
             }
         }
-        holder.status.setText(withHebrewFallback(statusText(sign, now)));
+        holder.status.setText(withHebrewFont(statusText(sign, now), hebrewTypeface(holder)));
 
         holder.itemView.setOnLongClickListener(v -> {
             if (longClickListener != null) {
@@ -181,12 +188,46 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     }
 
     /**
+     * Karantina Bold, embedded for Hebrew (see README credits). The font is
+     * stored Base64-encoded in assets (karantina_bold.ttf.b64) and decoded
+     * to the cache dir on first use; SHA-256 of the decoded TTF is
+     * b4dffccbbbd094e6bb1d3c5b116eee48b54bc4c6f4b308e2df706149d1255c11.
+     */
+    private Typeface hebrewTypeface(SignViewHolder holder) {
+        if (hebrewTypeface == null) {
+            Context context = holder.itemView.getContext();
+            try {
+                File fontFile = new File(context.getCacheDir(), "karantina_bold.ttf");
+                if (!fontFile.exists() || fontFile.length() != 47652) {
+                    ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+                    try (InputStream in = context.getAssets().open("karantina_bold.ttf.b64")) {
+                        byte[] buffer = new byte[8192];
+                        int read;
+                        while ((read = in.read(buffer)) != -1) {
+                            encoded.write(buffer, 0, read);
+                        }
+                    }
+                    try (FileOutputStream out = new FileOutputStream(fontFile)) {
+                        out.write(Base64.getMimeDecoder().decode(encoded.toByteArray()));
+                    }
+                }
+                hebrewTypeface = Typeface.createFromFile(fontFile);
+            } catch (Exception e) {
+                // Never leave Hebrew invisible: fall back to a system font.
+                hebrewTypeface = Typeface.create("sans-serif", Typeface.BOLD);
+            }
+        }
+        return hebrewTypeface;
+    }
+
+    /**
      * The retro sign fonts ship blank glyphs for Hebrew (present in the cmap
      * but with no outlines), so Android font fallback never kicks in and
      * Hebrew destinations/stop names render as empty space. Force Hebrew
-     * runs to the system sans-serif; Latin/digits keep the sign font.
+     * runs to the embedded Karantina Bold, a hand-painted-signage style
+     * Hebrew display font; Latin/digits keep the user's sign font.
      */
-    static CharSequence withHebrewFallback(String text) {
+    static CharSequence withHebrewFont(String text, Typeface hebrewTypeface) {
         SpannableString spanned = new SpannableString(text);
         int start = -1;
         for (int i = 0; i <= text.length(); i++) {
@@ -195,9 +236,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             if (hebrew && start < 0) {
                 start = i;
             } else if (!hebrew && start >= 0) {
-                spanned.setSpan(new TypefaceSpan("sans-serif"), start, i,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                spanned.setSpan(new StyleSpan(Typeface.BOLD), start, i,
+                spanned.setSpan(new TypefaceSpan(hebrewTypeface), start, i,
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 start = -1;
             }

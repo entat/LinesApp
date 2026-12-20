@@ -71,3 +71,10 @@ Android Studio, or:
 
 Unit tests cover parsing of saved real curlbus / Open Bus responses
 (`app/src/test/resources/`).
+
+## Credits
+
+Hebrew text on the sign is set in **Karantina Bold** by Rony Koch,
+embedded Base64-encoded as `assets/karantina_bold.ttf.b64` and decoded on first use. Karantina is available from
+[Google Fonts](https://fonts.google.com/specimen/Karantina) under the
+SIL Open Font License 1.1.
