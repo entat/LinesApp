@@ -1,17 +1,82 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Retro Pixel/Matrix Style -->
-
-    <!-- Top Line (Yellow) -->
-    <path android:fillColor="#F1E601" android:pathData="M25,30h10v10h-10z M40,30h10v10h-10z M55,30h10v10h-10z M70,30h10v10h-10z" />
-
-    <!-- Middle Line (White) -->
-    <path android:fillColor="#FFFFFF" android:pathData="M25,45h10v10h-10z M40,45h10v10h-10z M55,45h10v10h-10z M70,45h10v10h-10z M85,45h10v10h-10z" />
-
-    <!-- Bottom Line (Green) -->
-    <path android:fillColor="#18894F" android:pathData="M25,60h10v10h-10z M40,60h10v10h-10z" />
+    <!-- sign pole -->
+    <path
+        android:fillColor="#263238"
+        android:pathData="M50,60h8v34h-8z" />
+    <path
+        android:fillColor="#546E7A"
+        android:pathData="M50,60h3v34h-3z" />
+    <!-- yellow station sign with glossy gradient -->
+    <path
+        android:pathData="M29,16h50a9,9 0,0 1,9 9v32a9,9 0,0 1,-9 9H29a9,9 0,0 1,-9 -9V25a9,9 0,0 1,9 -9z"
+        android:strokeColor="#212121"
+        android:strokeWidth="3">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="16"
+                android:endX="54"
+                android:endY="66"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFF176" />
+                <item android:offset="0.5" android:color="#FFD600" />
+                <item android:offset="1" android:color="#FFAB00" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- bus front -->
+    <path
+        android:pathData="M36,27h36a6,6 0,0 1,6 6v20a6,6 0,0 1,-6 6H36a6,6 0,0 1,-6 -6V33a6,6 0,0 1,6 -6z"
+        android:strokeColor="#0D2A6B"
+        android:strokeWidth="2.5">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="27"
+                android:endX="54"
+                android:endY="59"
+                android:type="linear">
+                <item android:offset="0" android:color="#4FC3F7" />
+                <item android:offset="0.55" android:color="#1976D2" />
+                <item android:offset="1" android:color="#0D47A1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- windshield -->
+    <path
+        android:fillColor="#E1F5FE"
+        android:pathData="M35,32h38v10H35z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.65"
+        android:pathData="M35,42 L47,32h7 L42,42z" />
+    <!-- destination strip -->
+    <path
+        android:fillColor="#FF6D00"
+        android:pathData="M35,45h38v4H35z" />
+    <!-- headlights -->
+    <path
+        android:fillColor="#FFF9C4"
+        android:pathData="M38,53m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+    <path
+        android:fillColor="#FFF9C4"
+        android:pathData="M70,53m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+    <!-- wheels -->
+    <path
+        android:fillColor="#212121"
+        android:pathData="M39,60m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" />
+    <path
+        android:fillColor="#212121"
+        android:pathData="M69,60m-3.6,0a3.6,3.6 0,1 1,7.2 0a3.6,3.6 0,1 1,-7.2 0" />
+    <!-- gloss over the sign -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.35"
+        android:pathData="M20,25a9,9 0,0 1,9 -9h50a9,9 0,0 1,9 9v6 C64,38 44,38 20,31z" />
 </vector>
