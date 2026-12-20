@@ -50,7 +50,6 @@ public class MainActivity extends AppCompatActivity {
     private static final String PREFS_NAME = "AppPrefs";
     private static final String KEY_THEME = "SelectedTheme_V2";
     private static final String KEY_DATA_LIST = "SignDataList";
-    private static final String KEY_DEMO_DATA = "DemoData";
     private static final long REFRESH_INTERVAL_MS = 30_000;
 
     private List<SignData> signDataList;
@@ -58,8 +57,6 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final CompositeArrivalsProvider liveProvider = new CompositeArrivalsProvider();
-    private final MockProvider mockProvider = new MockProvider();
-    private boolean demoData;
     private volatile List<StopSearch.Stop> cachedStops;
 
     private final Runnable refreshRunnable = new Runnable() {
@@ -75,7 +72,6 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         int themeId = prefs.getInt(KEY_THEME, R.style.Theme_Lines);
-        demoData = prefs.getBoolean(KEY_DEMO_DATA, false);
 
         setTheme(themeId);
         super.onCreate(savedInstanceState);
@@ -87,22 +83,10 @@ public class MainActivity extends AppCompatActivity {
         MaterialToolbar topAppBar = findViewById(R.id.topAppBar);
 
         topAppBar.setNavigationOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.END));
-        navigationView.getMenu().findItem(R.id.menu_demo_data).setChecked(demoData);
 
         navigationView.setNavigationItemSelectedListener(item -> {
             if (item.getItemId() == R.id.menu_themes) {
                 showThemeSelectionDialog();
-                drawerLayout.closeDrawer(GravityCompat.END);
-                return true;
-            }
-            if (item.getItemId() == R.id.menu_demo_data) {
-                demoData = !demoData;
-                item.setChecked(demoData);
-                prefs.edit().putBoolean(KEY_DEMO_DATA, demoData).apply();
-                Toast.makeText(this,
-                        demoData ? "Demo data on" : "Live data on",
-                        Toast.LENGTH_SHORT).show();
-                refreshAllSigns();
                 drawerLayout.closeDrawer(GravityCompat.END);
                 return true;
             }
@@ -160,10 +144,6 @@ public class MainActivity extends AppCompatActivity {
         executor.shutdownNow();
     }
 
-    private ArrivalsProvider provider() {
-        return demoData ? mockProvider : liveProvider;
-    }
-
     private void refreshAllSigns() {
         for (SignData sign : signDataList) {
             refreshSign(sign);
@@ -176,7 +156,7 @@ public class MainActivity extends AppCompatActivity {
         if (adapter != null) {
             adapter.notifyDataSetChanged();
         }
-        ArrivalsProvider provider = provider();
+        ArrivalsProvider provider = liveProvider;
         executor.execute(() -> {
             try {
                 ProviderResult result = fetchAllLines(provider, sign);
@@ -336,7 +316,7 @@ public class MainActivity extends AppCompatActivity {
             }
             btnDialogAdd.setEnabled(false);
             btnDialogAdd.setText("Checking…");
-            ArrivalsProvider provider = provider();
+            ArrivalsProvider provider = liveProvider;
             executor.execute(() -> {
                 String error = null;
                 for (String line : lines) {

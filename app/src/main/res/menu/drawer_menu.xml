@@ -4,10 +4,4 @@
             android:id="@+id/menu_themes"
             android:title="Themes" />
     </group>
-    <group android:checkableBehavior="all">
-        <item
-            android:id="@+id/menu_demo_data"
-            android:checkable="true"
-            android:title="Demo data" />
-    </group>
 </menu>

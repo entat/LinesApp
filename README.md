@@ -10,8 +10,6 @@ styled like a station sign, with three themes (Default / Orange / LCD).
 - Long-press a sign to remove it.
 - The last known departures are cached, so signs show times immediately
   on launch while fresh data loads.
-- **Demo data** (drawer menu) switches to built-in sample data, for
-  showing the app offline or on Shabbat.
 
 ## Data sources
 
@@ -42,10 +40,9 @@ No API keys are used or stored anywhere in the app.
 ## Architecture
 
 ```
-MainActivity ── ArrivalsProvider ──┬─ CompositeArrivalsProvider
-                                   │    ├─ CurlbusProvider   (live)
-                                   │    └─ OpenBusProvider   (planned fallback)
-                                   └─ MockProvider           (demo data)
+MainActivity ── ArrivalsProvider ── CompositeArrivalsProvider
+                                        ├─ CurlbusProvider   (live)
+                                        └─ OpenBusProvider   (planned fallback)
 SignData: line + stopCode + cached List<Arrival> + last-updated time
 SignAdapter: renders loading / error (tap to retry) / empty / ready states
 ```

@@ -93,7 +93,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 boolean live = isLiveFresh(sign, arrival, now);
                 // Live rows stand out at full strength (green on the
                 // yellow sign, the theme's full color on dot-matrix/LCD);
-                // timetable, demo and stale cached rows are dimmed but
+                // timetable and stale cached rows are dimmed but
                 // readable. Cancelled trips are red, struck through.
                 int rowColor = arrival.cancelled
                         ? cancelledColor(holder.itemView.getContext())
@@ -110,10 +110,10 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                         : paintFlags & ~Paint.STRIKE_THRU_TEXT_FLAG);
                 holder.subRows[i].setVisibility(View.VISIBLE);
                 holder.mainRows[i].setText(withHebrewFont(
-                        arrivalMainText(arrival, now),
+                        arrivalMainText(arrival, now, sign.lines().size() > 1),
                         hebrewTypeface(holder.itemView.getContext())));
                 holder.subRows[i].setText(withHebrewFont(
-                        arrivalSubText(arrival, live, sign.demo),
+                        arrivalSubText(arrival, live),
                         hebrewTypeface(holder.itemView.getContext())));
             } else if (i == 0 && arrivalCount == 0) {
                 holder.mainRows[i].setTextColor(normalColor);
@@ -167,11 +167,14 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
      * Main line of a sign row: big time + countdown, digits/Latin only so it
      * renders in the user's retro sign font.
      */
-    static String arrivalMainText(Arrival arrival, long now) {
+    static String arrivalMainText(Arrival arrival, long now, boolean showLine) {
         String time = TIME_FORMAT.format(
                 Instant.ofEpochMilli(arrival.etaEpochMillis).atZone(ISRAEL));
         long minutes = Math.round((arrival.etaEpochMillis - now) / 60_000.0);
-        String line = arrival.lineNumber == null ? "" : arrival.lineNumber + " · ";
+        // The header already names the line on a single-line sign, so only
+        // repeat it in each row when several lines share the sign.
+        String line = !showLine || arrival.lineNumber == null
+                ? "" : arrival.lineNumber + " · ";
         if (minutes <= 0) {
             return line + time + " · now";
         }
@@ -182,7 +185,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
      * Secondary line of a sign row, smaller: destination, operator and
      * whether the time is live or from the timetable.
      */
-    static String arrivalSubText(Arrival arrival, boolean live, boolean demo) {
+    static String arrivalSubText(Arrival arrival, boolean live) {
         StringBuilder sb = new StringBuilder();
         String destination = Arrival.cleanDestination(arrival.destination);
         if (destination != null) {
@@ -199,7 +202,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             sb.append(" · ");
         }
         sb.append(arrival.cancelled ? "\u05d1\u05d5\u05d8\u05dc\u05d4"
-                : demo ? "demo" : live ? "live" : "timetable");
+                : live ? "live" : "timetable");
         return sb.toString();
     }
 
@@ -240,11 +243,11 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     /**
      * A live prediction only counts as live while it is fresh. Cached rows
-     * from an old fetch (or demo data, which is never live) must not be
+     * from an old fetch must not be
      * shown in the live accent color.
      */
     static boolean isLiveFresh(SignData sign, Arrival arrival, long now) {
-        return arrival.live && !arrival.cancelled && !sign.demo
+        return arrival.live && !arrival.cancelled
                 && sign.lastUpdatedEpochMillis > 0
                 && now - sign.lastUpdatedEpochMillis < 3 * 60_000L;
     }

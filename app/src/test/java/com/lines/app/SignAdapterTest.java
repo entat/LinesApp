@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 
 import org.junit.Test;
 
-/** Secondary sign line: exactly one separator between parts. */
+/** Sign row text: line number only on multi-line signs, one separator. */
 public class SignAdapterTest {
 
     private static Arrival arrival(boolean cancelled) {
@@ -18,14 +18,22 @@ public class SignAdapterTest {
     @Test
     public void subText_singleSeparatorForEveryState() {
         assertEquals("מרכז תחבורתי הארזים · אגד · live",
-                SignAdapter.arrivalSubText(arrival(false), true, false));
+                SignAdapter.arrivalSubText(arrival(false), true));
         assertEquals("מרכז תחבורתי הארזים · אגד · timetable",
-                SignAdapter.arrivalSubText(arrival(false), false, false));
-        assertEquals("מרכז תחבורתי הארזים · אגד · demo",
-                SignAdapter.arrivalSubText(arrival(false), false, true));
+                SignAdapter.arrivalSubText(arrival(false), false));
         assertEquals("מרכז תחבורתי הארזים · אגד · בוטלה",
-                SignAdapter.arrivalSubText(arrival(true), false, false));
-        assertFalse(SignAdapter.arrivalSubText(arrival(false), true, false)
+                SignAdapter.arrivalSubText(arrival(true), false));
+        assertFalse(SignAdapter.arrivalSubText(arrival(false), true)
                 .contains("· ·"));
+    }
+
+    @Test
+    public void mainText_lineNumberOnlyOnMultiLineSigns() {
+        Arrival arrival = arrival(false);
+        arrival.etaEpochMillis = 11 * 60_000L;
+        assertEquals("02:11 · in 11 min",
+                SignAdapter.arrivalMainText(arrival, 0L, false));
+        assertEquals("39 · 02:11 · in 11 min",
+                SignAdapter.arrivalMainText(arrival, 0L, true));
     }
 }
