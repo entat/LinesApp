@@ -19,8 +19,8 @@ import java.util.Locale;
  * <pre>
  * {"errors": null, "timestamp": "...",
  *  "visits": {"40001": [{"line_name": "80", "eta": "2026-12-20 15:04:00+02:00",
- *    "static_info": {"route": {"destination": {"name": {"HE": "..."}}},
- *                    "agency": {"name": {"HE": "..."}}, "headsign": {"HE": "..."}}}]},
+ *    "static_info": {"route": {"destination": {"name": {"HE": "..."}},
+ *                    "agency": {"name": {"HE": "..."}}, "headsign": {"HE": "..."}}}}]},
  *  "stop_info": {"name": {"HE": "אמפיתאטרון"}}}
  * </pre>
  * An unknown stop returns {@code {"errors": ["Invalid stop code ..."]}}.
@@ -84,19 +84,21 @@ public class CurlbusProvider implements ArrivalsProvider {
                 String operator = null;
                 JsonObject staticInfo = asObject(visit.get("static_info"));
                 if (staticInfo != null) {
+                    // In the live response, destination/agency/headsign all
+                    // sit under static_info.route (verified against fixture).
                     JsonObject route = asObject(staticInfo.get("route"));
                     if (route != null) {
                         JsonObject dest = asObject(route.get("destination"));
                         if (dest != null) {
                             destination = hebrewName(dest.get("name"));
                         }
-                    }
-                    if (destination == null) {
-                        destination = hebrewName(staticInfo.get("headsign"));
-                    }
-                    JsonObject agency = asObject(staticInfo.get("agency"));
-                    if (agency != null) {
-                        operator = hebrewName(agency.get("name"));
+                        if (destination == null) {
+                            destination = hebrewName(route.get("headsign"));
+                        }
+                        JsonObject agency = asObject(route.get("agency"));
+                        if (agency != null) {
+                            operator = hebrewName(agency.get("name"));
+                        }
                     }
                 }
                 arrivals.add(new Arrival(line, destination, operator, eta, true));
