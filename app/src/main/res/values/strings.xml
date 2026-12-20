@@ -51,7 +51,7 @@
     <string name="last_bus_none">Line %1$s: no departures scheduled tonight or tomorrow night.</string>
     <string name="last_bus_none_today">Line %1$s: no departures scheduled tonight.</string>
     <string name="close">Close</string>
-    <string name="last_bus_chip">🌙 Last tonight</string>
+    <string name="last_bus_chip">Last tonight</string>
     <string name="update_title">Update available</string>
     <string name="update_message">Version %1$s is available. Download and install it?</string>
     <string name="update_download">Download</string>

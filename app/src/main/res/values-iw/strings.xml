@@ -51,7 +51,7 @@
     <string name="last_bus_none">קו %1$s: אין נסיעות מתוכננות הלילה או מחר בלילה.</string>
     <string name="last_bus_none_today">קו %1$s: אין נסיעות מתוכננות הלילה.</string>
     <string name="close">סגירה</string>
-    <string name="last_bus_chip">🌙 האחרון הלילה</string>
+    <string name="last_bus_chip">האחרון הלילה</string>
     <string name="update_title">יש עדכון</string>
     <string name="update_message">גרסה %1$s זמינה. להוריד ולהתקין?</string>
     <string name="update_download">הורדה</string>

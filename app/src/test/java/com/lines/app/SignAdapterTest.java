@@ -73,6 +73,28 @@ public class SignAdapterTest {
     }
 
     @Test
+    public void texts_spanish() {
+        assertEquals("Centro de transporte HaArazim · Egged · en vivo",
+                SignAdapter.arrivalSubText(arrival(false), true, "es"));
+        assertEquals("Centro de transporte HaArazim · Egged · horario",
+                SignAdapter.arrivalSubText(arrival(false), false, "es"));
+        assertEquals("Centro de transporte HaArazim · Egged · cancelada",
+                SignAdapter.arrivalSubText(arrival(true), false, "es"));
+        Arrival arrival = arrival(false);
+        arrival.etaEpochMillis = 11 * 60_000L;
+        assertEquals("02:11 · en 11 min",
+                SignAdapter.arrivalMainText(arrival, 0L, false, "es"));
+        SignData sign = new SignData("39", "9895");
+        sign.state = SignData.State.READY;
+        sign.lastUpdatedEpochMillis = 100_000L;
+        assertEquals("Actualizado ahora",
+                SignAdapter.statusText(sign, 105_000L, "es"));
+        sign.scheduledOnly = true;
+        assertEquals("Según el horario · Actualizado ahora",
+                SignAdapter.statusText(sign, 105_000L, "es"));
+    }
+
+    @Test
     public void mainText_letterLineKeepsOrderAndSide() {
         Arrival arrival = new Arrival("39א", "יעד", "אגד", 11 * 60_000L, true);
         assertEquals("\u202A39א\u202C · 02:11 · in 11 min",

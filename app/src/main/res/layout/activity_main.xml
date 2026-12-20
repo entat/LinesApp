@@ -14,35 +14,38 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Station-sign header: app name at the start, a big
-             clock with the day beside it in the middle, and the
-             menu at the end. No logo (it was cropped and looked
-             untidy) and no refresh button (tapping a sign
-             refreshes it). Compact so the signs stay the focus. -->
+        <!-- Station-sign header: the clock and day fill the whole
+             top strip, big and central. The app name stays small at
+             the start (and tappable), the menu at the end. -->
         <LinearLayout
             android:id="@+id/signHeader"
             android:layout_width="match_parent"
-            android:layout_height="68dp"
+            android:layout_height="84dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:background="?attr/signCardFirst"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp">
-
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
 
             <TextView
                 android:id="@+id/headerAppName"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
                 android:text="@string/app_name"
-                android:textSize="24sp"
+                android:textSize="17sp"
                 android:textStyle="bold"
                 android:textColor="?attr/signCardText"
                 android:fontFamily="?attr/signFontFamily" />
 
             <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:orientation="horizontal"
                 android:gravity="center">
@@ -52,7 +55,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
-                    android:textSize="36sp"
+                    android:textSize="54sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="30sp"
+                    android:autoSizeMaxTextSize="54sp"
+                    android:maxLines="1"
                     android:textStyle="bold"
                     android:textColor="?attr/signCardTextLine"
                     android:fontFamily="?attr/signFontFamily"
@@ -62,22 +69,25 @@
                     android:id="@+id/headerDate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="10dp"
                     android:includeFontPadding="false"
-                    android:textSize="15sp"
+                    android:textSize="20sp"
+                    android:autoSizeTextType="uniform"
+                    android:autoSizeMinTextSize="13sp"
+                    android:autoSizeMaxTextSize="20sp"
+                    android:maxLines="2"
                     android:textStyle="bold"
                     android:textColor="?attr/signCardText"
                     android:fontFamily="?attr/signFontFamily"
                     android:text="" />
             </LinearLayout>
 
-
             <ImageView
                 android:id="@+id/menuButton"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
-                android:layout_marginStart="8dp"
-                android:src="@drawable/ic_app_logo"
+                android:layout_marginStart="6dp"
+                android:src="?attr/menuButtonIcon"
                 android:clickable="true"
                 android:focusable="true"
                 android:contentDescription="@string/settings" />
@@ -270,10 +280,17 @@
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="20dp"
+            android:alpha="0.55"
+            android:background="?attr/signCardText" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="14dp"
             android:id="@+id/language_heading"
             android:text="@string/menu_language"
             android:textSize="17sp"
@@ -316,6 +333,29 @@
             android:clickable="true"
             android:focusable="true"
             android:text="English"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/language_spanish_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="Español"
             android:textSize="18sp"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />

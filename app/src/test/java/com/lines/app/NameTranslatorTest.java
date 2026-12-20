@@ -33,6 +33,22 @@ public class NameTranslatorTest {
     }
 
     @Test
+    public void spanishTranslatesCommonWordsKeepsProperNames() {
+        assertEquals("Centro de transporte HaArazim",
+                NameTranslator.toSpanish("מרכז תחבורתי הארזים"));
+        assertEquals("Cruce Givat Mordechai/Beyth",
+                NameTranslator.toSpanish("צומת גבעת מרדכי/בייט"));
+        // Official English name as the base, common words in Spanish.
+        assertEquals("Giv'at Mordehai Cruce/Beyth",
+                NameTranslator.forLanguage("צומת גבעת מרדכי/בייט",
+                        "Giv'at Mordehai Junction/Beyth", "es"));
+        assertEquals("Egged", NameTranslator.toSpanish("אגד"));
+        assertEquals("Jerusalén", NameTranslator.toSpanish("ירושלים"));
+        assertFalse(NameTranslator.hasHebrew(
+                NameTranslator.toSpanish("תחנה מרכזית ירושלים")));
+    }
+
+    @Test
     public void curlbusParsesOfficialEnglishNames() throws Exception {
         String json = "{\"errors\": null, \"visits\": {\"9895\": ["
                 + "{\"line_name\": \"39\", \"eta\": \"2026-12-20 22:43:00+02:00\","

@@ -161,6 +161,96 @@ public final class NameTranslator {
         return out.toString().trim();
     }
 
+    // Spanish renderings of the English/common words above. The live
+    // feed has no Spanish names, so Spanish display starts from the
+    // official English name (or the Hebrew, translated/transliterated
+    // as for English) and translates the common transit words and
+    // well-known places; proper names stay transliterated.
+    private static final Map<String, String> ES_PHRASES = new HashMap<>();
+    private static final Map<String, String> ES_WORDS = new HashMap<>();
+
+    static {
+        ES_PHRASES.put("Transport Center", "Centro de transporte");
+        ES_PHRASES.put("Central Station", "Estación central");
+        ES_PHRASES.put("Bus Station", "Estación de autobuses");
+        ES_PHRASES.put("Train Station", "Estación de tren");
+        ES_PHRASES.put("Railway Station", "Estación de tren");
+        ES_WORDS.put("Junction", "Cruce");
+        ES_WORDS.put("Center", "Centro");
+        ES_WORDS.put("Centre", "Centro");
+        ES_WORDS.put("Central", "Central");
+        ES_WORDS.put("Station", "Estación");
+        ES_WORDS.put("Terminal", "Terminal");
+        ES_WORDS.put("Blvd", "Av.");
+        ES_WORDS.put("Boulevard", "Avenida");
+        ES_WORDS.put("St", "Calle");
+        ES_WORDS.put("Street", "Calle");
+        ES_WORDS.put("Road", "Camino");
+        ES_WORDS.put("Square", "Plaza");
+        ES_WORDS.put("Bridge", "Puente");
+        ES_WORDS.put("Interchange", "Enlace");
+        ES_WORDS.put("Disembarking", "Descenso");
+        ES_WORDS.put("Transport", "Transporte");
+        ES_WORDS.put("Amphitheater", "Anfiteatro");
+        ES_WORDS.put("Amphitheatre", "Anfiteatro");
+        ES_WORDS.put("University", "Universidad");
+        ES_WORDS.put("Hospital", "Hospital");
+        ES_WORDS.put("Market", "Mercado");
+        ES_WORDS.put("Mall", "Centro comercial");
+        ES_WORDS.put("Neighborhood", "Barrio");
+        ES_WORDS.put("Neighbourhood", "Barrio");
+        ES_WORDS.put("North", "Norte");
+        ES_WORDS.put("South", "Sur");
+        ES_WORDS.put("East", "Este");
+        ES_WORDS.put("West", "Oeste");
+        ES_WORDS.put("New", "Nuevo");
+        ES_WORDS.put("Railway", "Ferrocarril");
+        ES_WORDS.put("Israel", "Israel");
+        ES_WORDS.put("Jerusalem", "Jerusalén");
+        ES_WORDS.put("Tiberias", "Tiberíades");
+        ES_WORDS.put("Acre", "Acre");
+        ES_WORDS.put("Beersheba", "Beerseba");
+        ES_WORDS.put("Express", "Exprés");
+    }
+
+    /**
+     * Spanish rendering of a stop/destination/operator name. Accepts
+     * either the Hebrew original or the feed's official English name;
+     * common words become Spanish, proper names stay transliterated.
+     */
+    public static String toSpanish(String name) {
+        if (name == null) {
+            return null;
+        }
+        String text = hasHebrew(name) ? toEnglish(name) : name.trim();
+        for (Map.Entry<String, String> e : ES_PHRASES.entrySet()) {
+            text = text.replace(e.getKey(), e.getValue());
+        }
+        String[] parts = text.split("(?<=[\\s/\\-,])|(?=[\\s/\\-,])");
+        StringBuilder out = new StringBuilder();
+        for (String part : parts) {
+            String word = ES_WORDS.get(part);
+            out.append(word != null ? word : part);
+        }
+        return out.toString().trim();
+    }
+
+    /**
+     * Display name for the chosen interface language: Hebrew as-is,
+     * English via {@link #toEnglish}, Spanish via {@link #toSpanish}.
+     * {@code englishName} is the feed's official English name when
+     * present and is preferred as the base for English/Spanish.
+     */
+    public static String forLanguage(String hebrewName, String englishName,
+                                     String language) {
+        if ("he".equals(language)) {
+            return hebrewName;
+        }
+        String base = englishName != null && !englishName.isEmpty()
+                ? englishName : hebrewName;
+        return "es".equals(language) ? toSpanish(base) : toEnglish(base);
+    }
+
     /** Letter-by-letter Hebrew to Latin transliteration, capitalized. */
     static String transliterate(String word) {
         StringBuilder sb = new StringBuilder();

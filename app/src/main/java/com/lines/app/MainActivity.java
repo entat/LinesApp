@@ -58,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
     static final String KEY_LANGUAGE = "SelectedLanguage";
     static final String LANG_HEBREW = "he";
     static final String LANG_ENGLISH = "en";
+    static final String LANG_SPANISH = "es";
     private static final String KEY_DATA_LIST = "SignDataList";
     private static final long REFRESH_INTERVAL_MS = 30_000;
 
@@ -76,6 +77,21 @@ public class MainActivity extends AppCompatActivity {
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private TextView clockView;
+    private int appNameTaps;
+    private long lastAppNameTapMillis;
+
+    /** Ten quick taps on the app name: the duck appears. */
+    private void onAppNameTap() {
+        long now = System.currentTimeMillis();
+        if (now - lastAppNameTapMillis > 3000) {
+            appNameTaps = 0;
+        }
+        lastAppNameTapMillis = now;
+        if (++appNameTaps >= 10) {
+            appNameTaps = 0;
+            EasterEgg.show(this);
+        }
+    }
     private final Runnable clockRunnable = new Runnable() {
         @Override
         public void run() {
@@ -89,11 +105,12 @@ public class MainActivity extends AppCompatActivity {
             TextView headerClock = findViewById(R.id.headerClock);
             if (headerClock != null) {
                 headerClock.setText(time);
-                Locale locale = isHebrew(MainActivity.this)
-                        ? new Locale("he") : Locale.ENGLISH;
-                ((TextView) findViewById(R.id.headerDate)).setText(
-                        now.format(java.time.format.DateTimeFormatter
+                Locale locale = new Locale(languageCode(MainActivity.this));
+                TextView headerDate = findViewById(R.id.headerDate);
+                headerDate.setText(now.format(
+                        java.time.format.DateTimeFormatter
                                 .ofPattern("EEEE d.M", locale)));
+                SignAdapter.applySignFonts(headerDate);
             }
             handler.postDelayed(this, 10_000);
         }
@@ -136,8 +153,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     static boolean isHebrew(Context context) {
-        return LANG_HEBREW.equals(context.getSharedPreferences(
-                PREFS_NAME, MODE_PRIVATE).getString(KEY_LANGUAGE, LANG_HEBREW));
+        return LANG_HEBREW.equals(languageCode(context));
+    }
+
+    /** Chosen interface language: "he", "en" or "es". */
+    static String languageCode(Context context) {
+        return context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(KEY_LANGUAGE, LANG_HEBREW);
+    }
+
+    /** Stop/destination/operator name in the chosen language. */
+    private String localizedName(String hebrewName, String englishName) {
+        return NameTranslator.forLanguage(hebrewName, englishName,
+                languageCode(this));
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -162,8 +190,10 @@ public class MainActivity extends AppCompatActivity {
                 v -> drawerLayout.openDrawer(GravityCompat.END));
         // No refresh-all button in the header: tapping a sign
         // refreshes it, and signs also refresh on their own.
-        ((TextView) findViewById(R.id.headerAppName))
-                .setTypeface(SignAdapter.hebrewTypeface(this));
+        TextView headerAppName = findViewById(R.id.headerAppName);
+        headerAppName.setTypeface(SignAdapter.hebrewTypeface(this));
+        // Easter egg: ten taps on the app name.
+        headerAppName.setOnClickListener(v -> onAppNameTap());
         ((TextView) findViewById(R.id.headerDate))
                 .setTypeface(SignAdapter.hebrewTypeface(this));
         findViewById(R.id.close_panel).setOnClickListener(
@@ -173,8 +203,9 @@ public class MainActivity extends AppCompatActivity {
         // font has blank Hebrew glyphs, which hid the headings.
         for (int headingId : new int[]{R.id.settings_title,
                 R.id.themes_heading, R.id.language_heading}) {
-            ((TextView) findViewById(headingId))
-                    .setTypeface(SignAdapter.hebrewTypeface(this));
+            TextView heading = findViewById(headingId);
+            heading.setTypeface(SignAdapter.hebrewTypeface(this));
+            SignAdapter.applySignFonts(heading);
         }
         // Themes and language live directly in the panel; the
         // current choice is marked. Tapping outside closes it
@@ -186,6 +217,7 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < themeOptionIds.length; i++) {
             TextView option = findViewById(themeOptionIds[i]);
             option.setTypeface(SignAdapter.hebrewTypeface(this));
+            SignAdapter.applySignFonts(option);
             if (themeIds[i] == themeId) {
                 option.setText("✓ " + option.getText());
             }
@@ -196,13 +228,14 @@ public class MainActivity extends AppCompatActivity {
                 recreate();
             });
         }
-        String[] languageCodes = {LANG_HEBREW, LANG_ENGLISH};
+        String[] languageCodes = {LANG_HEBREW, LANG_ENGLISH, LANG_SPANISH};
         int[] languageOptionIds = {R.id.language_hebrew_option,
-                R.id.language_english_option};
+                R.id.language_english_option, R.id.language_spanish_option};
         String currentLanguage = prefs.getString(KEY_LANGUAGE, LANG_HEBREW);
         for (int i = 0; i < languageOptionIds.length; i++) {
             TextView option = findViewById(languageOptionIds[i]);
             option.setTypeface(SignAdapter.hebrewTypeface(this));
+            SignAdapter.applySignFonts(option);
             if (languageCodes[i].equals(currentLanguage)) {
                 option.setText("✓ " + option.getText());
             }
@@ -221,7 +254,7 @@ public class MainActivity extends AppCompatActivity {
 
         loadData();
 
-        adapter = new SignAdapter(signDataList, isHebrew(this),
+        adapter = new SignAdapter(signDataList, languageCode(this),
                 // Long press = sign actions. A normal tap stays a
                 // manual refresh (below) and is not overridden.
                 position -> showSignOptions(signDataList.get(position), position),
@@ -239,10 +272,12 @@ public class MainActivity extends AppCompatActivity {
         // have blank Hebrew glyphs).
         btnAdd.setTypeface(SignAdapter.hebrewTypeface(this));
         btnAdd.setText(R.string.add_sign_button);
+        SignAdapter.applySignFonts(btnAdd);
         clockView = findViewById(R.id.clock);
         TextView clockLabel = findViewById(R.id.clockLabel);
         clockLabel.setTypeface(SignAdapter.hebrewTypeface(this));
         clockLabel.setText(R.string.clock_label);
+        SignAdapter.applySignFonts(clockLabel);
 
         checkForUpdate();
 
@@ -373,10 +408,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String signTitle(SignData sign) {
-        boolean hebrew = isHebrew(this);
-        String name = hebrew ? sign.stopName
-                : (sign.stopNameEn != null ? sign.stopNameEn
-                        : NameTranslator.toEnglish(sign.stopName));
+        String name = localizedName(sign.stopName, sign.stopNameEn);
         return name == null || name.isEmpty()
                 ? String.valueOf(sign.stopCode) : name;
     }
@@ -485,7 +517,6 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String lastBusText(String line, LastBus last) {
-        boolean hebrew = isHebrew(this);
         if (last.today == null && last.tomorrow == null) {
             return getString(R.string.last_bus_none, line);
         }
@@ -493,7 +524,7 @@ public class MainActivity extends AppCompatActivity {
         if (last.today != null) {
             sb.append(getString(R.string.last_bus_today, line,
                     formatTime(last.today.etaEpochMillis),
-                    destinationLabel(last.today, hebrew)));
+                    destinationLabel(last.today)));
             if (last.todayPassed) {
                 sb.append("\n").append(getString(R.string.last_bus_passed));
             }
@@ -503,17 +534,18 @@ public class MainActivity extends AppCompatActivity {
         if ((last.today == null || last.todayPassed) && last.tomorrow != null) {
             sb.append("\n").append(getString(R.string.last_bus_tomorrow, line,
                     formatTime(last.tomorrow.etaEpochMillis),
-                    destinationLabel(last.tomorrow, hebrew)));
+                    destinationLabel(last.tomorrow)));
         }
         return sb.toString();
     }
 
-    private String destinationLabel(Arrival arrival, boolean hebrew) {
+    private String destinationLabel(Arrival arrival) {
         String dest = Arrival.cleanDestination(arrival.destination);
         if (dest == null) {
             return "";
         }
-        return " · " + (hebrew ? dest : NameTranslator.toEnglish(dest));
+        String destEn = Arrival.cleanDestination(arrival.destinationEn);
+        return " · " + localizedName(dest, destEn);
     }
 
     private String formatTime(long epochMillis) {
@@ -561,8 +593,7 @@ public class MainActivity extends AppCompatActivity {
         String[] options = new String[destinations.size() + 1];
         options[0] = getString(R.string.all_directions);
         for (int i = 0; i < destinations.size(); i++) {
-            options[i + 1] = isHebrew(this) ? destinations.get(i)
-                    : NameTranslator.toEnglish(destinations.get(i));
+            options[i + 1] = localizedName(destinations.get(i), null);
         }
         boolean[] answered = {false};
         directionDialogShowing = true;
@@ -691,13 +722,7 @@ public class MainActivity extends AppCompatActivity {
                         getTheme().resolveAttribute(
                                 R.attr.signCardText, value, true);
                         row.setTextColor(value.data);
-                        boolean hebrewUi = isHebrew(MainActivity.this);
-                        row.setText((hebrewUi ? stop.name
-                                        : NameTranslator.toEnglish(stop.name))
-                                + (stop.city == null || stop.city.isEmpty()
-                                        ? "" : " · " + (hebrewUi ? stop.city
-                                                : NameTranslator.toEnglish(stop.city)))
-                                + " · " + stop.code);
+                        row.setText(localizedName(stop.name, null) + (stop.city == null || stop.city.isEmpty() ? "" : " · " + localizedName(stop.city, null)) + " · " + stop.code); SignAdapter.applySignFonts(row);
                         return row;
                     }
                 };
@@ -715,12 +740,7 @@ public class MainActivity extends AppCompatActivity {
             etStationNumber.setSelection(stop.code.length());
             applyingSelection[0] = false;
             lvSuggestions.setVisibility(View.GONE);
-            boolean hebrewUi = isHebrew(this);
-            tvStatus.setText((hebrewUi ? stop.name
-                            : NameTranslator.toEnglish(stop.name))
-                    + (stop.city == null || stop.city.isEmpty()
-                            ? "" : " · " + (hebrewUi ? stop.city
-                                    : NameTranslator.toEnglish(stop.city))));
+            tvStatus.setText(localizedName(stop.name, null) + (stop.city == null || stop.city.isEmpty() ? "" : " · " + localizedName(stop.city, null))); SignAdapter.applySignFonts(tvStatus);
             tvStatus.setVisibility(View.VISIBLE);
         });
 

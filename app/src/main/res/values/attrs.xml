@@ -8,4 +8,5 @@
     <attr name="signCardTextSquare" format="color|reference" />
     <attr name="signVerticalDivider" format="color|reference" />
     <attr name="signFontFamily" format="reference" />
+    <attr name="menuButtonIcon" format="reference" />
 </resources>
