@@ -43,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -58,6 +59,20 @@ public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final CompositeArrivalsProvider liveProvider = new CompositeArrivalsProvider();
     private volatile List<StopSearch.Stop> cachedStops;
+
+    private TextView clockView;
+    private final Runnable clockRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (clockView != null) {
+                java.time.LocalTime t = java.time.LocalTime.now(
+                        java.time.ZoneId.of("Asia/Jerusalem"));
+                clockView.setText(String.format(Locale.US, "%02d:%02d",
+                        t.getHour(), t.getMinute()));
+            }
+            handler.postDelayed(this, 10_000);
+        }
+    };
 
     private final Runnable refreshRunnable = new Runnable() {
         @Override
@@ -115,6 +130,14 @@ public class MainActivity extends AppCompatActivity {
         recyclerView.setAdapter(adapter);
 
         btnAdd.setOnClickListener(v -> showAddSignDialog());
+        // Hebrew label in the theme's Hebrew sign font (the retro fonts
+        // have blank Hebrew glyphs).
+        btnAdd.setTypeface(SignAdapter.hebrewTypeface(this));
+        btnAdd.setText("הוסף שלט חדש");
+        clockView = findViewById(R.id.clock);
+        TextView clockLabel = findViewById(R.id.clockLabel);
+        clockLabel.setTypeface(SignAdapter.hebrewTypeface(this));
+        clockLabel.setText("השעה עכשיו");
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -130,12 +153,15 @@ public class MainActivity extends AppCompatActivity {
         // Refresh now and every 30 seconds while the screen is open.
         handler.removeCallbacks(refreshRunnable);
         handler.post(refreshRunnable);
+        handler.removeCallbacks(clockRunnable);
+        handler.post(clockRunnable);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(refreshRunnable);
+        handler.removeCallbacks(clockRunnable);
     }
 
     @Override

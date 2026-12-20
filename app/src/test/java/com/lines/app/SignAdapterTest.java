@@ -28,6 +28,19 @@ public class SignAdapterTest {
     }
 
     @Test
+    public void statusText_isHebrew() {
+        SignData sign = new SignData("39", "9895");
+        sign.state = SignData.State.READY;
+        sign.lastUpdatedEpochMillis = 100_000L;
+        assertEquals("עודכן עכשיו", SignAdapter.statusText(sign, 105_000L));
+        assertEquals("עודכן לפני 2 דקות",
+                SignAdapter.statusText(sign, 100_000L + 130_000L));
+        sign.scheduledOnly = true;
+        assertEquals("לפי לוח הזמנים · עודכן עכשיו",
+                SignAdapter.statusText(sign, 105_000L));
+    }
+
+    @Test
     public void mainText_lineNumberOnlyOnMultiLineSigns() {
         Arrival arrival = arrival(false);
         arrival.etaEpochMillis = 11 * 60_000L;

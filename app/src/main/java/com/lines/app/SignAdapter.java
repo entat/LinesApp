@@ -103,7 +103,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 holder.mainRows[i].setTextColor(rowColor);
                 holder.subRows[i].setTextColor(rowColor);
                 holder.mainRows[i].setAlpha(rowAlpha);
-                holder.subRows[i].setAlpha(rowAlpha);
+                holder.subRows[i].setAlpha(rowAlpha * 0.85f);
                 int paintFlags = holder.mainRows[i].getPaintFlags();
                 holder.mainRows[i].setPaintFlags(arrival.cancelled
                         ? paintFlags | Paint.STRIKE_THRU_TEXT_FLAG
@@ -219,22 +219,22 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         }
     }
 
-    private static String statusText(SignData sign, long now) {
+    static String statusText(SignData sign, long now) {
         switch (sign.state) {
             case LOADING:
                 return sign.lastUpdatedEpochMillis > 0
-                        ? "Updating… · " + freshness(sign, now)
-                        : "Updating…";
+                        ? "מעדכן… · " + freshness(sign, now)
+                        : "מעדכן…";
             case ERROR:
-                return "Tap sign to retry"
+                return "הקש על השלט כדי לנסות שוב"
                         + (sign.lastUpdatedEpochMillis > 0
-                        ? " · last " + freshness(sign, now) : "");
+                        ? " · עדכון אחרון " + freshness(sign, now) : "");
             case EMPTY:
             case READY:
             default:
                 StringBuilder sb = new StringBuilder();
                 if (sign.scheduledOnly) {
-                    sb.append("According to timetable · ");
+                    sb.append("לפי לוח הזמנים · ");
                 }
                 sb.append(freshness(sign, now));
                 return sb.toString();
@@ -368,17 +368,18 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     private static String freshness(SignData sign, long now) {
         if (sign.lastUpdatedEpochMillis <= 0) {
-            return "not updated yet";
+            return "עוד לא עודכן";
         }
         long seconds = Math.max(0, (now - sign.lastUpdatedEpochMillis) / 1000);
         if (seconds < 10) {
-            return "updated just now";
+            return "עודכן עכשיו";
         }
         if (seconds < 60) {
-            return "updated " + seconds + "s ago";
+            return "עודכן לפני " + seconds + " שניות";
         }
         long minutes = seconds / 60;
-        return "updated " + minutes + (minutes == 1 ? " min ago" : " mins ago");
+        return minutes == 1 ? "עודכן לפני דקה"
+                : "עודכן לפני " + minutes + " דקות";
     }
 
     public static class SignViewHolder extends RecyclerView.ViewHolder {

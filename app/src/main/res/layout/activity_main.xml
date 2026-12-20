@@ -45,19 +45,48 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAdd"
                     android:layout_width="match_parent"
-                    android:layout_height="90dp"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginStart="2dp"
-                    android:layout_marginEnd="2dp"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_marginEnd="6dp"
                     android:layout_marginBottom="10dp"
                     android:background="@drawable/retro_button_bg"
                     app:backgroundTint="@null"
                     app:icon="@drawable/ic_add_retro"
                     app:iconGravity="textStart"
-                    app:iconPadding="0dp"
-                    app:iconSize="50dp"
+                    app:iconPadding="8dp"
+                    app:iconSize="24dp"
                     app:iconTint="?attr/signCardText"
+                    android:textColor="?attr/signCardText"
+                    android:textSize="19sp"
+                    android:fontFamily="?attr/signFontFamily"
                     android:text="" />
+
+                <TextView
+                    android:id="@+id/clockLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="34dp"
+                    android:gravity="center"
+                    android:alpha="0.8"
+                    android:textColor="?attr/signCardTextLine"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:fontFamily="?attr/signFontFamily"
+                    android:text="" />
+
+                <TextView
+                    android:id="@+id/clock"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="28dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:textColor="?attr/signCardTextLine"
+                    android:textSize="72sp"
+                    android:textStyle="bold"
+                    android:fontFamily="?attr/signFontFamily"
+                    android:text="--:--" />
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
     </LinearLayout>
