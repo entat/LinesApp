@@ -11,7 +11,7 @@
         <item name="signCardTextLine">@color/green</item>
         <item name="signCardTextSquare">@color/white</item>
 
-        <item name="signVerticalDivider">@android:color/transparent</item>
+        <item name="signVerticalDivider">@color/white</item>
 
         <item name="signFontFamily">@font/default_font</item>
     </style>
