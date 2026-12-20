@@ -349,13 +349,14 @@ public class MainActivity extends AppCompatActivity {
                         break;
                     }
                 }
+                final String validationError = error;
                 runOnUiThread(() -> {
                     btnDialogAdd.setEnabled(true);
                     btnDialogAdd.setText(R.string.add);
-                    if (error == null) {
+                    if (validationError == null) {
                         addSign(lines, station);
                         dialog.dismiss();
-                    } else if (error.startsWith(ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
+                    } else if (validationError.startsWith(ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
                         // Could not verify (offline etc.): add anyway, the sign
                         // itself will show its loading/error state.
                         Toast.makeText(this,
@@ -364,7 +365,7 @@ public class MainActivity extends AppCompatActivity {
                         addSign(lines, station);
                         dialog.dismiss();
                     } else {
-                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, validationError, Toast.LENGTH_LONG).show();
                     }
                 });
             });
