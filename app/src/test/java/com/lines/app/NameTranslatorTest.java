@@ -89,6 +89,6 @@ public class NameTranslatorTest {
         Arrival arrival = new Arrival("39", "מרכז תחבורתי הארזים", "אגד",
                 System.currentTimeMillis() + 600_000, false);
         String english = SignAdapter.arrivalSubText(arrival, false, false);
-        assertEquals("Transport Center HaArazim · Egged · timetable", english);
+        assertEquals("○ Transport Center HaArazim · Egged", english);
     }
 }

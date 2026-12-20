@@ -17,11 +17,11 @@ public class SignAdapterTest {
 
     @Test
     public void subText_singleSeparatorForEveryState() {
-        assertEquals("Transport Center HaArazim · Egged · live",
+        assertEquals("● Transport Center HaArazim · Egged",
                 SignAdapter.arrivalSubText(arrival(false), true, false));
-        assertEquals("Transport Center HaArazim · Egged · timetable",
+        assertEquals("○ Transport Center HaArazim · Egged",
                 SignAdapter.arrivalSubText(arrival(false), false, false));
-        assertEquals("מרכז תחבורתי הארזים · אגד · בוטלה",
+        assertEquals("✕ מרכז תחבורתי הארזים · אגד · בוטלה",
                 SignAdapter.arrivalSubText(arrival(true), false, true));
         assertFalse(SignAdapter.arrivalSubText(arrival(false), true, false)
                 .contains("· ·"));
@@ -52,11 +52,11 @@ public class SignAdapterTest {
 
     @Test
     public void texts_followInterfaceLanguage() {
-        assertEquals("מרכז תחבורתי הארזים · אגד · חי",
+        assertEquals("● מרכז תחבורתי הארזים · אגד",
                 SignAdapter.arrivalSubText(arrival(false), true, true));
-        assertEquals("מרכז תחבורתי הארזים · אגד · לוח זמנים",
+        assertEquals("○ מרכז תחבורתי הארזים · אגד",
                 SignAdapter.arrivalSubText(arrival(false), false, true));
-        assertEquals("Transport Center HaArazim · Egged · cancelled",
+        assertEquals("✕ Transport Center HaArazim · Egged · cancelled",
                 SignAdapter.arrivalSubText(arrival(true), false, false));
         Arrival arrival = arrival(false);
         arrival.etaEpochMillis = 11 * 60_000L;
@@ -74,11 +74,11 @@ public class SignAdapterTest {
 
     @Test
     public void texts_spanish() {
-        assertEquals("Centro de transporte HaArazim · Egged · en vivo",
+        assertEquals("● Centro de transporte HaArazim · Egged",
                 SignAdapter.arrivalSubText(arrival(false), true, "es"));
-        assertEquals("Centro de transporte HaArazim · Egged · horario",
+        assertEquals("○ Centro de transporte HaArazim · Egged",
                 SignAdapter.arrivalSubText(arrival(false), false, "es"));
-        assertEquals("Centro de transporte HaArazim · Egged · cancelada",
+        assertEquals("✕ Centro de transporte HaArazim · Egged · cancelada",
                 SignAdapter.arrivalSubText(arrival(true), false, "es"));
         Arrival arrival = arrival(false);
         arrival.etaEpochMillis = 11 * 60_000L;

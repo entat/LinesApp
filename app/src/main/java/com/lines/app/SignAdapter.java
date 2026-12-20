@@ -135,6 +135,20 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 holder.subRows[i].setText(withSignFonts(
                         arrivalSubText(arrival, live, language),
                         holder.itemView.getContext()));
+                // The marker is visual; screen readers still get the word.
+                holder.subRows[i].setContentDescription(
+                        arrivalSubText(arrival, live, language) + ", "
+                                + (arrival.cancelled
+                                ? ("he".equals(language) ? "בוטלה"
+                                        : "es".equals(language) ? "cancelada"
+                                        : "cancelled")
+                                : live
+                                ? ("he".equals(language) ? "חי"
+                                        : "es".equals(language) ? "en vivo"
+                                        : "live")
+                                : ("he".equals(language) ? "לוח זמנים"
+                                        : "es".equals(language) ? "horario"
+                                        : "timetable")));
             } else if (i == 0 && arrivalCount == 0) {
                 holder.mainRows[i].setTextColor(normalColor);
                 holder.subRows[i].setTextColor(normalColor);
@@ -288,8 +302,12 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     }
 
     /**
-     * Secondary line of a sign row, smaller: destination, operator and
-     * whether the time is live or from the timetable.
+     * Secondary line of a sign row, smaller: destination and operator,
+     * prefixed by a shape marker instead of a live/timetable word:
+     * a solid dot for a live prediction, a hollow dot for a planned
+     * timetable time. Shape plus the existing color/dimming keeps
+     * the distinction clear in every theme and without relying on
+     * color alone. Cancelled trips keep their word.
      */
     static String arrivalSubText(Arrival arrival, boolean live, boolean hebrew) {
         return arrivalSubText(arrival, live, hebrew ? "he" : "en");
@@ -299,6 +317,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         boolean hebrew = "he".equals(language);
         boolean spanish = "es".equals(language);
         StringBuilder sb = new StringBuilder();
+        sb.append(arrival.cancelled ? "✕ " : live ? "● " : "○ ");
         // Non-Hebrew interface: official English names from the feed
         // when present (Spanish translates their common words),
         // translated/transliterated Hebrew otherwise. The original
@@ -317,13 +336,12 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             }
             sb.append(operator.trim());
         }
-        if (sb.length() > 0) {
-            sb.append(" · ");
+        if (arrival.cancelled) {
+            if (sb.length() > 2) {
+                sb.append(" · ");
+            }
+            sb.append(hebrew ? "בוטלה" : spanish ? "cancelada" : "cancelled");
         }
-        sb.append(arrival.cancelled
-                ? (hebrew ? "בוטלה" : spanish ? "cancelada" : "cancelled")
-                : live ? (hebrew ? "חי" : spanish ? "en vivo" : "live")
-                : (hebrew ? "לוח זמנים" : spanish ? "horario" : "timetable"));
         return sb.toString();
     }
 
@@ -532,7 +550,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                                          Typeface accentTypeface) {
         SpannableString spanned = new SpannableString(text);
         int start = -1;
-        int kind = 0; // 1 = Hebrew, 2 = accented Latin
+        int kind = 0; // 1 = Hebrew, 2 = accented Latin, 3 = live marker
         for (int i = 0; i <= text.length(); i++) {
             int k = 0;
             if (i < text.length()) {
@@ -541,13 +559,28 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                     k = 1;
                 } else if (c >= '\u00C0' && c <= '\u00FF') {
                     k = 2;
+                } else if (c == '●' || c == '○' || c == '✕') {
+                    // Sign fonts may lack these glyphs; a system font
+                    // guarantees the live/timetable marker is visible
+                    // in every theme.
+                    k = 3;
                 }
             }
             if (k != kind) {
                 if (kind != 0 && start >= 0) {
-                    spanned.setSpan(new TypefaceSpan(
-                                    kind == 1 ? hebrewTypeface : accentTypeface),
+                    spanned.setSpan(new TypefaceSpan(kind == 1
+                                    ? hebrewTypeface
+                                    : kind == 2 ? accentTypeface
+                                    : Typeface.create("sans-serif",
+                                            Typeface.BOLD)),
                             start, i, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    if (kind == 3 && text.charAt(start) == '●') {
+                        // Solid live dot slightly larger than the
+                        // hollow timetable dot, another non-color cue.
+                        spanned.setSpan(
+                                new android.text.style.RelativeSizeSpan(1.25f),
+                                start, i, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
                 }
                 start = i;
                 kind = k;
