@@ -17,9 +17,9 @@ public class SignAdapterTest {
 
     @Test
     public void subText_singleSeparatorForEveryState() {
-        assertEquals("מרכז תחבורתי הארזים · אגד · live",
+        assertEquals("Transport Center HaArazim · Egged · live",
                 SignAdapter.arrivalSubText(arrival(false), true, false));
-        assertEquals("מרכז תחבורתי הארזים · אגד · timetable",
+        assertEquals("Transport Center HaArazim · Egged · timetable",
                 SignAdapter.arrivalSubText(arrival(false), false, false));
         assertEquals("מרכז תחבורתי הארזים · אגד · בוטלה",
                 SignAdapter.arrivalSubText(arrival(true), false, true));
@@ -56,7 +56,7 @@ public class SignAdapterTest {
                 SignAdapter.arrivalSubText(arrival(false), true, true));
         assertEquals("מרכז תחבורתי הארזים · אגד · לוח זמנים",
                 SignAdapter.arrivalSubText(arrival(false), false, true));
-        assertEquals("מרכז תחבורתי הארזים · אגד · cancelled",
+        assertEquals("Transport Center HaArazim · Egged · cancelled",
                 SignAdapter.arrivalSubText(arrival(true), false, false));
         Arrival arrival = arrival(false);
         arrival.etaEpochMillis = 11 * 60_000L;

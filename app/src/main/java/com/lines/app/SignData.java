@@ -28,6 +28,7 @@ public class SignData {
     /** Public stop code printed on the stop sign (not the internal GTFS stop_id). */
     public String stopCode;
     public String stopName;
+    public String stopNameEn;
     public String destination;
     public String operator;
     public List<Arrival> arrivals = new ArrayList<>();
@@ -227,6 +228,9 @@ public class SignData {
     public void applyResult(ProviderResult result) {
         if (result.stopName != null && !result.stopName.isEmpty()) {
             stopName = result.stopName;
+        }
+        if (result.stopNameEn != null && !result.stopNameEn.isEmpty()) {
+            stopNameEn = result.stopNameEn;
         }
         arrivals = result.arrivals != null ? result.arrivals : new ArrayList<>();
         lastUpdatedEpochMillis = result.fetchedAtEpochMillis;

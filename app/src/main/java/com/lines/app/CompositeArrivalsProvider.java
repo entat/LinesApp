@@ -30,6 +30,9 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
             if (plannedResult.stopName == null) {
                 plannedResult.stopName = result.stopName;
             }
+            if (plannedResult.stopNameEn == null) {
+                plannedResult.stopNameEn = result.stopNameEn;
+            }
             return plannedResult;
         } catch (ProviderException e) {
             if (e.invalidStop) {

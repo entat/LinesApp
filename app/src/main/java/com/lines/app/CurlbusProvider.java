@@ -61,6 +61,7 @@ public class CurlbusProvider implements ArrivalsProvider {
         JsonObject stopInfo = asObject(root.get("stop_info"));
         if (stopInfo != null) {
             result.stopName = hebrewName(stopInfo.get("name"));
+            result.stopNameEn = englishName(stopInfo.get("name"));
         }
 
         List<Arrival> arrivals = new ArrayList<>();
@@ -82,6 +83,8 @@ public class CurlbusProvider implements ArrivalsProvider {
                 }
                 String destination = null;
                 String operator = null;
+                String destinationEn = null;
+                String operatorEn = null;
                 JsonObject staticInfo = asObject(visit.get("static_info"));
                 if (staticInfo != null) {
                     // In the live response, destination/agency/headsign all
@@ -91,17 +94,24 @@ public class CurlbusProvider implements ArrivalsProvider {
                         JsonObject dest = asObject(route.get("destination"));
                         if (dest != null) {
                             destination = hebrewName(dest.get("name"));
+                            destinationEn = englishName(dest.get("name"));
                         }
                         if (destination == null) {
                             destination = hebrewName(route.get("headsign"));
                         }
+                        if (destinationEn == null) {
+                            destinationEn = englishName(route.get("headsign"));
+                        }
                         JsonObject agency = asObject(route.get("agency"));
                         if (agency != null) {
                             operator = hebrewName(agency.get("name"));
+                            operatorEn = englishName(agency.get("name"));
                         }
                     }
                 }
                 Arrival arrival = new Arrival(line, destination, operator, eta, true);
+                arrival.destinationEn = destinationEn;
+                arrival.operatorEn = operatorEn;
                 // SIRI ArrivalStatus, republished by curlbus as "status":
                 // OnTime / early / delayed / cancelled / arrived / noReport
                 // (often null for buses, mainly set by Israel Railways).
@@ -158,6 +168,16 @@ public class CurlbusProvider implements ArrivalsProvider {
         }
         String he = asString(obj.get("HE"));
         return he != null ? he : asString(obj.get("EN"));
+    }
+
+    /** Official English name from a multilingual name object, if present. */
+    private static String englishName(JsonElement element) {
+        JsonObject obj = asObject(element);
+        if (obj == null) {
+            return null;
+        }
+        String en = asString(obj.get("EN"));
+        return en != null && !en.trim().isEmpty() ? en.trim() : null;
     }
 
     private static JsonObject asObject(JsonElement element) {

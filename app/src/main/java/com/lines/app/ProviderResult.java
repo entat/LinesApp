@@ -7,6 +7,7 @@ import java.util.List;
 /** Result of one arrivals lookup from an {@link ArrivalsProvider}. */
 public class ProviderResult {
     public String stopName;
+    public String stopNameEn;
     public List<Arrival> arrivals = new ArrayList<>();
     /** True when arrivals are planned timetable times rather than live predictions. */
     public boolean scheduledOnly;
@@ -26,6 +27,9 @@ public class ProviderResult {
         for (ProviderResult result : results) {
             if (merged.stopName == null) {
                 merged.stopName = result.stopName;
+            }
+            if (merged.stopNameEn == null) {
+                merged.stopNameEn = result.stopNameEn;
             }
             if (result.arrivals != null) {
                 merged.arrivals.addAll(result.arrivals);

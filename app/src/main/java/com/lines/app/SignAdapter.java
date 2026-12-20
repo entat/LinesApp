@@ -203,8 +203,12 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     private static String headerText(SignData sign, boolean hebrew) {
         String prefix = hebrew ? "מס׳ " : "no. ";
-        if (sign.stopName != null && !sign.stopName.isEmpty()) {
-            return sign.stopName + "\n" + prefix + sign.stopCode;
+        String name = hebrew ? sign.stopName
+                : sign.stopNameEn != null && !sign.stopNameEn.isEmpty()
+                        ? sign.stopNameEn
+                        : NameTranslator.toEnglish(sign.stopName);
+        if (name != null && !name.isEmpty()) {
+            return name + "\n" + prefix + sign.stopCode;
         }
         return prefix + sign.stopCode;
     }
@@ -236,16 +240,26 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
      */
     static String arrivalSubText(Arrival arrival, boolean live, boolean hebrew) {
         StringBuilder sb = new StringBuilder();
-        String destination = Arrival.cleanDestination(arrival.destination);
+        // English interface: official English names from the feed when
+        // present, translated/transliterated Hebrew otherwise. The
+        // original values stay untouched for direction filtering.
+        String destination = Arrival.cleanDestination(hebrew
+                ? arrival.destination
+                : arrival.destinationEn != null
+                        ? arrival.destinationEn
+                        : NameTranslator.toEnglish(arrival.destination));
         if (destination != null) {
             sb.append(destination);
         }
-        if (arrival.operator != null && !arrival.operator.trim().isEmpty()
-                && !arrival.operator.trim().equals("-")) {
+        String operator = hebrew ? arrival.operator
+                : arrival.operatorEn != null ? arrival.operatorEn
+                        : NameTranslator.toEnglish(arrival.operator);
+        if (operator != null && !operator.trim().isEmpty()
+                && !operator.trim().equals("-")) {
             if (sb.length() > 0) {
                 sb.append(" · ");
             }
-            sb.append(arrival.operator.trim());
+            sb.append(operator.trim());
         }
         if (sb.length() > 0) {
             sb.append(" · ");

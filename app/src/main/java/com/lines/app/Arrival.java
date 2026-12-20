@@ -5,6 +5,9 @@ public class Arrival {
     public String lineNumber;
     public String destination;
     public String operator;
+    /** Official English names from the feed, when it provides them. */
+    public String destinationEn;
+    public String operatorEn;
     /** Expected arrival time, epoch milliseconds. */
     public long etaEpochMillis;
     /** True for a real-time prediction, false for a planned timetable time. */

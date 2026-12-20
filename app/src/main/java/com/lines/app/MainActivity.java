@@ -265,7 +265,8 @@ public class MainActivity extends AppCompatActivity {
         String[] options = new String[destinations.size() + 1];
         options[0] = getString(R.string.all_directions);
         for (int i = 0; i < destinations.size(); i++) {
-            options[i + 1] = destinations.get(i);
+            options[i + 1] = isHebrew(this) ? destinations.get(i)
+                    : NameTranslator.toEnglish(destinations.get(i));
         }
         boolean[] answered = {false};
         directionDialogShowing = true;
@@ -394,9 +395,12 @@ public class MainActivity extends AppCompatActivity {
                         getTheme().resolveAttribute(
                                 R.attr.signCardText, value, true);
                         row.setTextColor(value.data);
-                        row.setText(stop.name
+                        boolean hebrewUi = isHebrew(MainActivity.this);
+                        row.setText((hebrewUi ? stop.name
+                                        : NameTranslator.toEnglish(stop.name))
                                 + (stop.city == null || stop.city.isEmpty()
-                                        ? "" : " · " + stop.city)
+                                        ? "" : " · " + (hebrewUi ? stop.city
+                                                : NameTranslator.toEnglish(stop.city)))
                                 + " · " + stop.code);
                         return row;
                     }
@@ -415,9 +419,12 @@ public class MainActivity extends AppCompatActivity {
             etStationNumber.setSelection(stop.code.length());
             applyingSelection[0] = false;
             lvSuggestions.setVisibility(View.GONE);
-            tvStatus.setText(stop.name
+            boolean hebrewUi = isHebrew(this);
+            tvStatus.setText((hebrewUi ? stop.name
+                            : NameTranslator.toEnglish(stop.name))
                     + (stop.city == null || stop.city.isEmpty()
-                            ? "" : " · " + stop.city));
+                            ? "" : " · " + (hebrewUi ? stop.city
+                                    : NameTranslator.toEnglish(stop.city))));
             tvStatus.setVisibility(View.VISIBLE);
         });
 
