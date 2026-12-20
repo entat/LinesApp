@@ -23,7 +23,7 @@
         <item name="signCardSecond">@color/theme_orange_bg</item>
         <item name="signCardThird">@color/theme_orange_bg</item>
         <item name="signCardText">@color/theme_orange_text</item>
-        <item name="signCardTextLine">@color/theme_orange_live</item>
+        <item name="signCardTextLine">@color/theme_orange_text</item>
         <item name="signCardTextSquare">@color/theme_orange_text</item>
 
         <item name="signVerticalDivider">@color/theme_orange_text</item>
@@ -38,7 +38,7 @@
         <item name="signCardSecond">@color/theme_lcd_bg</item>
         <item name="signCardThird">@color/theme_lcd_bg</item>
         <item name="signCardText">@color/theme_lcd_text</item>
-        <item name="signCardTextLine">@color/theme_lcd_live</item>
+        <item name="signCardTextLine">@color/theme_lcd_text</item>
         <item name="signCardTextSquare">@color/theme_lcd_text</item>
 
         <item name="signVerticalDivider">@color/theme_lcd_text</item>

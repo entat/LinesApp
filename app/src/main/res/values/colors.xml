@@ -9,9 +9,7 @@
 
     <color name="theme_orange_bg">#FF1B1D21</color>
     <color name="theme_orange_text">#FFFF8345</color>
-    <color name="theme_orange_live">#FF3DDC68</color>
 
     <color name="theme_lcd_bg">#FF455944</color>
     <color name="theme_lcd_text">#FF121412</color>
-    <color name="theme_lcd_live">#FF0B4D1F</color>
 </resources>

@@ -83,14 +83,19 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             if (sign.arrivals != null && i < sign.arrivals.size()) {
                 Arrival arrival = sign.arrivals.get(i);
                 boolean live = isLiveFresh(sign, arrival, now);
-                // Green/accent only for a fresh live prediction; timetable,
-                // demo and stale cached rows use the normal text color.
-                // Cancelled trips are red with a struck-through time.
+                // Live rows stand out at full strength (green on the
+                // yellow sign, the theme's full color on dot-matrix/LCD);
+                // timetable, demo and stale cached rows are dimmed but
+                // readable. Cancelled trips are red, struck through.
                 int rowColor = arrival.cancelled
                         ? cancelledColor(holder.itemView.getContext())
                         : live ? liveColor : normalColor;
+                float rowAlpha = (live || arrival.cancelled) ? 1f
+                        : dimmedAlpha(holder.itemView.getContext());
                 holder.mainRows[i].setTextColor(rowColor);
                 holder.subRows[i].setTextColor(rowColor);
+                holder.mainRows[i].setAlpha(rowAlpha);
+                holder.subRows[i].setAlpha(rowAlpha);
                 int paintFlags = holder.mainRows[i].getPaintFlags();
                 holder.mainRows[i].setPaintFlags(arrival.cancelled
                         ? paintFlags | Paint.STRIKE_THRU_TEXT_FLAG
@@ -102,6 +107,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             } else if (i == 0 && (sign.arrivals == null || sign.arrivals.isEmpty())) {
                 holder.mainRows[i].setTextColor(normalColor);
                 holder.subRows[i].setTextColor(normalColor);
+                holder.mainRows[i].setAlpha(1f);
+                holder.subRows[i].setAlpha(1f);
                 holder.mainRows[i].setText(emptyText(sign));
                 holder.subRows[i].setText("");
             } else {
@@ -174,7 +181,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             sb.append(" · ");
         }
         sb.append(arrival.cancelled ? "\u05d1\u05d5\u05d8\u05dc\u05d4"
-                : demo ? "demo" : live ? "live" : "timetable");
+                : demo ? "demo" : live ? "\u2022 live" : "timetable");
         return sb.toString();
     }
 
@@ -228,6 +235,17 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         TypedValue value = new TypedValue();
         context.getTheme().resolveAttribute(attr, value, true);
         return value.data;
+    }
+
+    /** Timetable rows: clearly dimmer on dot-matrix/LCD, slightly on yellow. */
+    private static float dimmedAlpha(Context context) {
+        TypedValue value = new TypedValue();
+        if (context.getTheme().resolveAttribute(R.attr.signFontFamily, value, true)
+                && (value.resourceId == R.font.orange
+                || value.resourceId == R.font.lcd)) {
+            return 0.55f;
+        }
+        return 0.8f;
     }
 
     private static int cancelledColor(Context context) {
