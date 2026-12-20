@@ -191,11 +191,15 @@ public class MainActivity extends AppCompatActivity {
                 .create();
 
         EditText etLineNumber = dialogView.findViewById(R.id.etLineNumber);
+        // The retro sign font has blank Hebrew glyphs, so a line suffix
+        // like the alef in 39א would be invisible while typing. Use the
+        // embedded Hebrew font for this field (digits render fine in it).
+        etLineNumber.setTypeface(SignAdapter.hebrewTypeface(this));
         EditText etStationNumber = dialogView.findViewById(R.id.etStationNumber);
         Button btnDialogAdd = dialogView.findViewById(R.id.btnDialogAdd);
 
         btnDialogAdd.setOnClickListener(v -> {
-            String line = etLineNumber.getText().toString().trim();
+            String line = SignData.normalizeLineNumber(etLineNumber.getText().toString());
             String station = etStationNumber.getText().toString().trim();
             if (line.isEmpty() || station.isEmpty()) {
                 Toast.makeText(this, "Enter a line and a station number",
@@ -279,6 +283,8 @@ public class MainActivity extends AppCompatActivity {
                 if (sign == null || sign.lineNumber == null || sign.stopCode == null) {
                     continue;
                 }
+                sign.lineNumber = SignData.normalizeLineNumber(sign.lineNumber);
+                sign.stopCode = sign.stopCode.trim();
                 if (sign.arrivals == null) {
                     sign.arrivals = new ArrayList<>();
                 }

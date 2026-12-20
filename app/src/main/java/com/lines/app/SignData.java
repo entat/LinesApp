@@ -38,8 +38,13 @@ public class SignData {
     }
 
     public SignData(String lineNumber, String stopCode) {
-        this.lineNumber = lineNumber;
-        this.stopCode = stopCode;
+        this.lineNumber = normalizeLineNumber(lineNumber);
+        this.stopCode = stopCode == null ? null : stopCode.trim();
+    }
+
+    /** "39 א" and " 39א " both become "39א", as providers name the line. */
+    public static String normalizeLineNumber(String line) {
+        return line == null ? "" : line.replaceAll("\\s+", "");
     }
 
     public void applyResult(ProviderResult result) {

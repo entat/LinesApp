@@ -38,7 +38,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("HH:mm", Locale.US);
 
-    private Typeface hebrewTypeface;
+    private static Typeface hebrewTypeface;
 
     private final OnSignLongClickListener longClickListener;
     private final OnSignClickListener clickListener;
@@ -70,14 +70,14 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         SignData sign = signDataList.get(position);
         long now = System.currentTimeMillis();
 
-        holder.blueSquare.setText(sign.lineNumber);
-        holder.topWhite.setText(withHebrewFont(headerText(sign), hebrewTypeface(holder)));
+        holder.blueSquare.setText(withHebrewFont(sign.lineNumber, hebrewTypeface(holder.itemView.getContext())));
+        holder.topWhite.setText(withHebrewFont(headerText(sign), hebrewTypeface(holder.itemView.getContext())));
 
         for (int i = 0; i < holder.mainRows.length; i++) {
             if (sign.arrivals != null && i < sign.arrivals.size()) {
                 Arrival arrival = sign.arrivals.get(i);
                 holder.mainRows[i].setText(arrivalMainText(arrival, now));
-                holder.subRows[i].setText(withHebrewFont(arrivalSubText(arrival), hebrewTypeface(holder)));
+                holder.subRows[i].setText(withHebrewFont(arrivalSubText(arrival), hebrewTypeface(holder.itemView.getContext())));
             } else if (i == 0 && (sign.arrivals == null || sign.arrivals.isEmpty())) {
                 holder.mainRows[i].setText(emptyText(sign));
                 holder.subRows[i].setText("");
@@ -86,7 +86,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 holder.subRows[i].setText("");
             }
         }
-        holder.status.setText(withHebrewFont(statusText(sign, now), hebrewTypeface(holder)));
+        holder.status.setText(withHebrewFont(statusText(sign, now), hebrewTypeface(holder.itemView.getContext())));
 
         holder.itemView.setOnLongClickListener(v -> {
             if (longClickListener != null) {
@@ -193,9 +193,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
      * to the cache dir on first use; SHA-256 of the decoded TTF is
      * b4dffccbbbd094e6bb1d3c5b116eee48b54bc4c6f4b308e2df706149d1255c11.
      */
-    private Typeface hebrewTypeface(SignViewHolder holder) {
+    static synchronized Typeface hebrewTypeface(Context context) {
         if (hebrewTypeface == null) {
-            Context context = holder.itemView.getContext();
             try {
                 File fontFile = new File(context.getCacheDir(), "karantina_bold.ttf");
                 if (!fontFile.exists() || fontFile.length() != 47652) {
