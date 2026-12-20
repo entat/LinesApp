@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -17,19 +18,24 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.Base64;
+
 
 /**
  * Easter egg: ten taps on the app name and the duck shows up,
- * bouncing, spinning and singing over an original little
- * mariachi-flavoured riff generated in code. No audio files, no
- * borrowed melody, no emoji: the duck is drawn on a canvas (white
- * body, orange beak, the torn glowing sock on its head), musical
- * notes float up. Only the X button on the opposite side of the
- * screen sends it away: tapping the duck, or tapping the app name
- * again, just makes it hop. The music is an original
- * mariachi-flavoured riff generated in code, close in party mood
- * and rhythm to the classic, with the shout on the beat, but
- * copying no existing melody. No recording ships with the app.
+ * bouncing, spinning and singing. No emoji: the duck is drawn on
+ * a canvas (white body, orange beak, the torn glowing sock on
+ * its head under a sombrero), musical notes float up. Only the
+ * X button on the opposite side of the screen sends it away:
+ * tapping the duck, or tapping the app name again, just makes
+ * it hop. The sound is the app owner's own voice clip, shipped
+ * Base64-encoded in assets like the fonts (the push tooling
+ * accepts text only) and decoded to cache at runtime; if that
+ * ever fails, an original mariachi-flavoured riff generated in
+ * code plays instead. No borrowed recording ships with the app.
  */
 final class EasterEgg {
 
@@ -76,10 +82,17 @@ final class EasterEgg {
         close.setLayoutParams(closeParams);
         decor.addView(close);
 
+        // The owner's own voice clip, looping while the duck
+        // dances. If it cannot be decoded for any reason, the
+        // generated riff takes over so the duck is never silent.
+        VoiceClip voice = new VoiceClip();
         Melody music = new Melody();
-        music.start();
+        if (!voice.start(activity)) {
+            music.start();
+        }
 
         activeDismiss = () -> {
+            voice.stop();
             music.stop();
             decor.removeView(duck);
             decor.removeView(close);
@@ -335,10 +348,74 @@ final class EasterEgg {
             paint.setTextSize(84 * (0.6f + 0.4f * pop));
             c.save();
             c.rotate(-4, cx, h * 0.86f);
-            c.drawText("¡TEQUILA!", cx, h * 0.86f, paint);
+            c.drawText("THANK YOU!", cx, h * 0.86f, paint);
             c.restore();
             paint.setFakeBoldText(false);
             paint.setTextAlign(Paint.Align.LEFT);
+        }
+    }
+
+    /**
+     * The owner's own voice clip ("thank you", on repeat),
+     * stored Base64-encoded in assets and decoded to the cache
+     * directory on first use, exactly like the theme fonts.
+     * Loops for as long as the duck dances; the X button stops
+     * it. Returns false from {@link #start} if anything fails,
+     * so the caller can fall back to the generated riff.
+     */
+    static final class VoiceClip {
+        static final String ASSET = "my_sound.mp3.b64";
+        private MediaPlayer player;
+
+        boolean start(Context context) {
+            try {
+                File file = new File(context.getCacheDir(),
+                        "my_sound.mp3");
+                if (!file.exists() || file.length() == 0) {
+                    StringBuilder encoded = new StringBuilder();
+                    try (InputStream in = context.getAssets()
+                            .open(ASSET)) {
+                        byte[] buffer = new byte[8192];
+                        int read;
+                        while ((read = in.read(buffer)) > 0) {
+                            encoded.append(new String(buffer, 0,
+                                    read, "UTF-8"));
+                        }
+                    }
+                    byte[] decoded = Base64.getMimeDecoder()
+                            .decode(encoded.toString());
+                    try (FileOutputStream out =
+                                 new FileOutputStream(file)) {
+                        out.write(decoded);
+                    }
+                }
+                player = new MediaPlayer();
+                player.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(
+                                AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build());
+                player.setDataSource(file.getAbsolutePath());
+                player.setLooping(true);
+                player.prepare();
+                player.start();
+                return true;
+            } catch (Exception e) {
+                stop();
+                return false;
+            }
+        }
+
+        void stop() {
+            if (player != null) {
+                try {
+                    player.stop();
+                } catch (IllegalStateException ignored) {
+                    // Never started; releasing is enough.
+                }
+                player.release();
+                player = null;
+            }
         }
     }
 
