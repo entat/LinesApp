@@ -46,12 +46,14 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     private final OnSignLongClickListener longClickListener;
     private final OnSignClickListener clickListener;
+    private final boolean hebrew;
     List<SignData> signDataList;
 
-    public SignAdapter(List<SignData> signDataList,
+    public SignAdapter(List<SignData> signDataList, boolean hebrew,
                        OnSignLongClickListener longClickListener,
                        OnSignClickListener clickListener) {
         this.signDataList = signDataList;
+        this.hebrew = hebrew;
         this.longClickListener = longClickListener;
         this.clickListener = clickListener;
     }
@@ -75,7 +77,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         long now = System.currentTimeMillis();
 
         holder.blueSquare.setText(withHebrewFont(headerLines(sign), hebrewTypeface(holder.itemView.getContext())));
-        holder.topWhite.setText(withHebrewFont(headerText(sign), hebrewTypeface(holder.itemView.getContext())));
+        holder.topWhite.setText(withHebrewFont(headerText(sign, hebrew), hebrewTypeface(holder.itemView.getContext())));
 
         int normalColor = themeColor(holder.itemView.getContext(), R.attr.signCardText);
         int liveColor = themeColor(holder.itemView.getContext(), R.attr.signCardTextLine);
@@ -110,19 +112,38 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                         : paintFlags & ~Paint.STRIKE_THRU_TEXT_FLAG);
                 holder.subRows[i].setVisibility(View.VISIBLE);
                 holder.mainRows[i].setText(withHebrewFont(
-                        arrivalMainText(arrival, now, sign.lines().size() > 1),
+                        arrivalMainText(arrival, now, sign.lines().size() > 1, hebrew),
                         hebrewTypeface(holder.itemView.getContext())));
                 holder.subRows[i].setText(withHebrewFont(
-                        arrivalSubText(arrival, live),
+                        arrivalSubText(arrival, live, hebrew),
                         hebrewTypeface(holder.itemView.getContext())));
             } else if (i == 0 && arrivalCount == 0) {
                 holder.mainRows[i].setTextColor(normalColor);
                 holder.subRows[i].setTextColor(normalColor);
                 holder.mainRows[i].setAlpha(1f);
                 holder.subRows[i].setAlpha(1f);
-                holder.mainRows[i].setText(emptyText(sign));
-                holder.subRows[i].setText("");
-                holder.subRows[i].setVisibility(View.GONE);
+                holder.mainRows[i].setText(withHebrewFont(emptyText(sign, hebrew), hebrewTypeface(holder.itemView.getContext())));
+                // Validation failures explain themselves on the sign.
+                String detail = sign.state == SignData.State.ERROR
+                        && sign.errorMessage != null
+                        && !sign.errorMessage.isEmpty()
+                        ? sign.errorMessage : "";
+                holder.subRows[i].setText(withHebrewFont(detail,
+                        hebrewTypeface(holder.itemView.getContext())));
+                holder.subRows[i].setVisibility(detail.isEmpty()
+                        ? View.GONE : View.VISIBLE);
+                // Gentle pulse while loading, inside the sign itself.
+                if (sign.state == SignData.State.LOADING) {
+                    final TextView loadingRow = holder.mainRows[i];
+                    loadingRow.animate().alpha(0.35f)
+                            .setDuration(550)
+                            .withEndAction(() -> loadingRow.animate()
+                                    .alpha(1f).setDuration(550).start())
+                            .start();
+                } else {
+                    holder.mainRows[i].animate().cancel();
+                    holder.mainRows[i].setAlpha(1f);
+                }
             } else {
                 holder.mainRows[i].setPaintFlags(holder.mainRows[i].getPaintFlags()
                         & ~Paint.STRIKE_THRU_TEXT_FLAG);
@@ -130,7 +151,14 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 holder.subRows[i].setText("");
             }
         }
-        holder.status.setText(withHebrewFont(statusText(sign, now), hebrewTypeface(holder.itemView.getContext())));
+        holder.status.setText(withHebrewFont(statusText(sign, now, hebrew), hebrewTypeface(holder.itemView.getContext())));
+        // Secondary/status lines follow the interface direction; the
+        // destination itself stays as the data source names it.
+        int direction = hebrew ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR;
+        holder.status.setTextDirection(direction);
+        for (TextView sub : holder.subRows) {
+            sub.setTextDirection(direction);
+        }
 
         holder.itemView.setOnLongClickListener(v -> {
             if (longClickListener != null) {
@@ -153,39 +181,60 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     /** Blue square: one line, or all lines stacked when several. */
     static String headerLines(SignData sign) {
-        return String.join("\n", sign.lines());
+        StringBuilder sb = new StringBuilder();
+        for (String line : sign.lines()) {
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(bidiSafeLine(line));
+        }
+        return sb.toString();
     }
 
-    private static String headerText(SignData sign) {
+    /**
+     * A line number with a Hebrew letter (39א) inside the left-to-right
+     * main row gets bidi-reordered to the other end of the row. Forcing
+     * a left-to-right embedding keeps it as 39א at the start, like
+     * every other line.
+     */
+    static String bidiSafeLine(String line) {
+        return "\u202A" + line + "\u202C";
+    }
+
+    private static String headerText(SignData sign, boolean hebrew) {
+        String prefix = hebrew ? "מס׳ " : "no. ";
         if (sign.stopName != null && !sign.stopName.isEmpty()) {
-            return sign.stopName + "\nno. " + sign.stopCode;
+            return sign.stopName + "\n" + prefix + sign.stopCode;
         }
-        return "no. " + sign.stopCode;
+        return prefix + sign.stopCode;
     }
 
     /**
      * Main line of a sign row: big time + countdown, digits/Latin only so it
      * renders in the user's retro sign font.
      */
-    static String arrivalMainText(Arrival arrival, long now, boolean showLine) {
+    static String arrivalMainText(Arrival arrival, long now, boolean showLine,
+                                  boolean hebrew) {
         String time = TIME_FORMAT.format(
                 Instant.ofEpochMilli(arrival.etaEpochMillis).atZone(ISRAEL));
         long minutes = Math.round((arrival.etaEpochMillis - now) / 60_000.0);
         // The header already names the line on a single-line sign, so only
         // repeat it in each row when several lines share the sign.
         String line = !showLine || arrival.lineNumber == null
-                ? "" : arrival.lineNumber + " · ";
+                ? "" : bidiSafeLine(arrival.lineNumber) + " · ";
         if (minutes <= 0) {
-            return line + time + " · now";
+            return line + time + (hebrew ? " · עכשיו" : " · now");
         }
-        return line + time + " · in " + minutes + " min";
+        return hebrew
+                ? line + time + " · בעוד " + minutes + " דקות"
+                : line + time + " · in " + minutes + " min";
     }
 
     /**
      * Secondary line of a sign row, smaller: destination, operator and
      * whether the time is live or from the timetable.
      */
-    static String arrivalSubText(Arrival arrival, boolean live) {
+    static String arrivalSubText(Arrival arrival, boolean live, boolean hebrew) {
         StringBuilder sb = new StringBuilder();
         String destination = Arrival.cleanDestination(arrival.destination);
         if (destination != null) {
@@ -201,42 +250,50 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         if (sb.length() > 0) {
             sb.append(" · ");
         }
-        sb.append(arrival.cancelled ? "\u05d1\u05d5\u05d8\u05dc\u05d4"
-                : live ? "live" : "timetable");
+        sb.append(arrival.cancelled
+                ? (hebrew ? "בוטלה" : "cancelled")
+                : live ? (hebrew ? "חי" : "live")
+                : (hebrew ? "לוח זמנים" : "timetable"));
         return sb.toString();
     }
 
-    private static String emptyText(SignData sign) {
+    private static String emptyText(SignData sign, boolean hebrew) {
         switch (sign.state) {
             case ERROR:
-                return "Couldn't load arrivals";
+                return hebrew ? "לא הצלחתי לטעון הגעות"
+                        : "Couldn't load arrivals";
             case EMPTY:
                 // Night / Shabbat: no departures is a normal state, not an error.
-                return "No upcoming departures";
+                return hebrew ? "אין נסיעות קרובות"
+                        : "No upcoming departures";
             case LOADING:
             default:
-                return "Loading…";
+                return hebrew ? "טוען…" : "Loading…";
         }
     }
 
-    static String statusText(SignData sign, long now) {
+    static String statusText(SignData sign, long now, boolean hebrew) {
         switch (sign.state) {
             case LOADING:
+                String updating = hebrew ? "מעדכן…" : "Updating…";
                 return sign.lastUpdatedEpochMillis > 0
-                        ? "מעדכן… · " + freshness(sign, now)
-                        : "מעדכן…";
+                        ? updating + " · " + freshness(sign, now, hebrew)
+                        : updating;
             case ERROR:
-                return "הקש על השלט כדי לנסות שוב"
+                return (hebrew ? "הקש על השלט כדי לנסות שוב"
+                        : "Tap the sign to retry")
                         + (sign.lastUpdatedEpochMillis > 0
-                        ? " · עדכון אחרון " + freshness(sign, now) : "");
+                        ? (hebrew ? " · עדכון אחרון " : " · last update ")
+                        + freshness(sign, now, hebrew) : "");
             case EMPTY:
             case READY:
             default:
                 StringBuilder sb = new StringBuilder();
                 if (sign.scheduledOnly) {
-                    sb.append("לפי לוח הזמנים · ");
+                    sb.append(hebrew ? "לפי לוח הזמנים · "
+                            : "According to timetable · ");
                 }
-                sb.append(freshness(sign, now));
+                sb.append(freshness(sign, now, hebrew));
                 return sb.toString();
         }
     }
@@ -366,20 +423,25 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         return spanned;
     }
 
-    private static String freshness(SignData sign, long now) {
+    private static String freshness(SignData sign, long now, boolean hebrew) {
         if (sign.lastUpdatedEpochMillis <= 0) {
-            return "עוד לא עודכן";
+            return hebrew ? "עוד לא עודכן" : "Not updated yet";
         }
         long seconds = Math.max(0, (now - sign.lastUpdatedEpochMillis) / 1000);
         if (seconds < 10) {
-            return "עודכן עכשיו";
+            return hebrew ? "עודכן עכשיו" : "Updated just now";
         }
         if (seconds < 60) {
-            return "עודכן לפני " + seconds + " שניות";
+            return hebrew ? "עודכן לפני " + seconds + " שניות"
+                    : "Updated " + seconds + " seconds ago";
         }
         long minutes = seconds / 60;
-        return minutes == 1 ? "עודכן לפני דקה"
-                : "עודכן לפני " + minutes + " דקות";
+        if (hebrew) {
+            return minutes == 1 ? "עודכן לפני דקה"
+                    : "עודכן לפני " + minutes + " דקות";
+        }
+        return minutes == 1 ? "Updated a minute ago"
+                : "Updated " + minutes + " minutes ago";
     }
 
     public static class SignViewHolder extends RecyclerView.ViewHolder {

@@ -1,7 +1,9 @@
 package com.lines.app;
 
 import android.annotation.SuppressLint;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -50,6 +52,9 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
     private static final String PREFS_NAME = "AppPrefs";
     private static final String KEY_THEME = "SelectedTheme_V2";
+    static final String KEY_LANGUAGE = "SelectedLanguage";
+    static final String LANG_HEBREW = "he";
+    static final String LANG_ENGLISH = "en";
     private static final String KEY_DATA_LIST = "SignDataList";
     private static final long REFRESH_INTERVAL_MS = 30_000;
 
@@ -82,6 +87,29 @@ public class MainActivity extends AppCompatActivity {
         }
     };
 
+    /**
+     * Interface language chosen in the drawer (Hebrew by default),
+     * persisted in preferences and applied to every resource lookup,
+     * which also flips the layout direction (RTL for Hebrew).
+     */
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        String language = newBase.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(KEY_LANGUAGE, LANG_HEBREW);
+        Locale locale = new Locale(language);
+        Locale.setDefault(locale);
+        Configuration config = new Configuration(
+                newBase.getResources().getConfiguration());
+        config.setLocale(locale);
+        config.setLayoutDirection(locale);
+        super.attachBaseContext(newBase.createConfigurationContext(config));
+    }
+
+    static boolean isHebrew(Context context) {
+        return LANG_HEBREW.equals(context.getSharedPreferences(
+                PREFS_NAME, MODE_PRIVATE).getString(KEY_LANGUAGE, LANG_HEBREW));
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -105,6 +133,11 @@ public class MainActivity extends AppCompatActivity {
                 drawerLayout.closeDrawer(GravityCompat.END);
                 return true;
             }
+            if (item.getItemId() == R.id.menu_language) {
+                showLanguageSelectionDialog();
+                drawerLayout.closeDrawer(GravityCompat.END);
+                return true;
+            }
             return false;
         });
 
@@ -114,16 +147,16 @@ public class MainActivity extends AppCompatActivity {
 
         loadData();
 
-        adapter = new SignAdapter(signDataList,
+        adapter = new SignAdapter(signDataList, isHebrew(this),
                 position -> new AlertDialog.Builder(this)
-                        .setTitle("Sign Remove")
-                        .setMessage("Remove this sign?")
-                        .setPositiveButton("Remove", (dialog, which) -> {
+                        .setTitle(R.string.remove_sign_title)
+                        .setMessage(R.string.remove_sign_message)
+                        .setPositiveButton(R.string.remove, (dialog, which) -> {
                             signDataList.remove(position);
                             saveData();
                             adapter.notifyDataSetChanged();
                         })
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton(R.string.cancel, null)
                         .show(),
                 // Tap = manual refresh / retry after an error.
                 position -> refreshSign(signDataList.get(position)));
@@ -133,11 +166,11 @@ public class MainActivity extends AppCompatActivity {
         // Hebrew label in the theme's Hebrew sign font (the retro fonts
         // have blank Hebrew glyphs).
         btnAdd.setTypeface(SignAdapter.hebrewTypeface(this));
-        btnAdd.setText("הוסף שלט חדש");
+        btnAdd.setText(R.string.add_sign_button);
         clockView = findViewById(R.id.clock);
         TextView clockLabel = findViewById(R.id.clockLabel);
         clockLabel.setTypeface(SignAdapter.hebrewTypeface(this));
-        clockLabel.setText("השעה עכשיו");
+        clockLabel.setText(R.string.clock_label);
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -331,50 +364,26 @@ public class MainActivity extends AppCompatActivity {
                     etLineNumber.getText().toString());
             String station = etStationNumber.getText().toString().trim();
             if (lines.isEmpty() || station.isEmpty()) {
-                Toast.makeText(this, "Enter a line and a station number",
+                Toast.makeText(this, R.string.enter_line_and_station,
                         Toast.LENGTH_SHORT).show();
                 return;
             }
             if (!StopSearch.isNumeric(station)) {
-                Toast.makeText(this, "בחר תחנה מהרשימה",
+                Toast.makeText(this, R.string.choose_station_from_list,
                         Toast.LENGTH_SHORT).show();
                 return;
             }
-            btnDialogAdd.setEnabled(false);
-            btnDialogAdd.setText("Checking…");
-            ArrivalsProvider provider = liveProvider;
-            executor.execute(() -> {
-                String error = null;
-                for (String line : lines) {
-                    error = provider.validate(station, line);
-                    if (error != null) {
-                        if (!error.startsWith(
-                                ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
-                            error = "קו " + line + ": " + error;
-                        }
-                        break;
-                    }
-                }
-                final String validationError = error;
-                runOnUiThread(() -> {
-                    btnDialogAdd.setEnabled(true);
-                    btnDialogAdd.setText(R.string.add);
-                    if (validationError == null) {
-                        addSign(lines, station);
-                        dialog.dismiss();
-                    } else if (validationError.startsWith(ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
-                        // Could not verify (offline etc.): add anyway, the sign
-                        // itself will show its loading/error state.
-                        Toast.makeText(this,
-                                "Couldn't verify right now — adding anyway",
-                                Toast.LENGTH_LONG).show();
-                        addSign(lines, station);
-                        dialog.dismiss();
-                    } else {
-                        Toast.makeText(this, validationError, Toast.LENGTH_LONG).show();
-                    }
-                });
-            });
+            // Non-blocking: close the dialog at once and let the new
+            // sign load in the list, so arriving buses stay visible.
+            // Validation runs in the background; a failure lands as an
+            // error state on the sign itself (tap to retry, long-press
+            // to delete) instead of blocking the screen.
+            SignData newSign = new SignData(lines, station);
+            signDataList.add(newSign);
+            saveData();
+            adapter.notifyDataSetChanged();
+            dialog.dismiss();
+            validateAndRefresh(newSign);
         });
 
         dialog.show();
@@ -385,7 +394,7 @@ public class MainActivity extends AppCompatActivity {
                              ArrayAdapter<StopSearch.Stop> adapter,
                              ListView listView, TextView statusView) {
         statusView.setText(cachedStops == null
-                ? "טוען רשימת תחנות…" : "מחפש…");
+                ? R.string.loading_stops : R.string.searching);
         statusView.setVisibility(View.VISIBLE);
         executor.execute(() -> {
             try {
@@ -401,7 +410,7 @@ public class MainActivity extends AppCompatActivity {
                     listView.setVisibility(results.isEmpty()
                             ? View.GONE : View.VISIBLE);
                     if (results.isEmpty()) {
-                        statusView.setText("לא נמצאו תחנות בשם הזה");
+                        statusView.setText(R.string.no_stops_found);
                         statusView.setVisibility(View.VISIBLE);
                     } else {
                         statusView.setVisibility(View.GONE);
@@ -413,7 +422,7 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     listView.setVisibility(View.GONE);
-                    statusView.setText("אין חיבור לחיפוש תחנות");
+                    statusView.setText(R.string.no_connection_search);
                     statusView.setVisibility(View.VISIBLE);
                 });
             }
@@ -487,12 +496,37 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @SuppressLint("NotifyDataSetChanged")
-    private void addSign(List<String> lines, String station) {
-        SignData newSign = new SignData(lines, station);
-        signDataList.add(newSign);
-        saveData();
+    private void validateAndRefresh(SignData sign) {
+        sign.state = SignData.State.LOADING;
+        sign.errorMessage = null;
         adapter.notifyDataSetChanged();
-        refreshSign(newSign);
+        ArrivalsProvider provider = liveProvider;
+        executor.execute(() -> {
+            String error = null;
+            String failedLine = null;
+            for (String line : sign.lines()) {
+                error = provider.validate(sign.stopCode, line);
+                if (error != null) {
+                    failedLine = line;
+                    break;
+                }
+            }
+            if (error == null
+                    || error.startsWith(ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
+                // Verified, or could not verify (offline): load arrivals;
+                // the sign shows its own loading/error state either way.
+                runOnUiThread(() -> refreshSign(sign));
+            } else {
+                final String message = getString(R.string.line_error,
+                        failedLine, translateValidationError(error));
+                runOnUiThread(() -> {
+                    sign.state = SignData.State.ERROR;
+                    sign.errorMessage = message;
+                    adapter.notifyDataSetChanged();
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                });
+            }
+        });
     }
 
     private void saveData() {
@@ -558,8 +592,48 @@ public class MainActivity extends AppCompatActivity {
         return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
     }
 
+    /**
+     * Provider validation messages are English; translate the two known
+     * shapes so the dialog speaks the interface language. Anything else
+     * is shown as-is.
+     */
+    private String translateValidationError(String error) {
+        java.util.regex.Matcher stop = java.util.regex.Pattern
+                .compile("^Stop (\\S+) was not found\\..*").matcher(error);
+        if (stop.matches()) {
+            return getString(R.string.stop_not_found, stop.group(1));
+        }
+        java.util.regex.Matcher line = java.util.regex.Pattern
+                .compile("^Line (\\S+) does not stop at stop (\\S+)\\.$")
+                .matcher(error);
+        if (line.matches()) {
+            return getString(R.string.line_does_not_stop,
+                    line.group(1), line.group(2));
+        }
+        return error;
+    }
+
+    private void showLanguageSelectionDialog() {
+        // Language names always in their own language.
+        String[] languages = {"עברית", "English"};
+        String[] codes = {LANG_HEBREW, LANG_ENGLISH};
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        int checkedItem = LANG_ENGLISH.equals(
+                prefs.getString(KEY_LANGUAGE, LANG_HEBREW)) ? 1 : 0;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.select_language)
+                .setSingleChoiceItems(languages, checkedItem, (dialog, which) -> {
+                    prefs.edit().putString(KEY_LANGUAGE, codes[which]).apply();
+                    dialog.dismiss();
+                    recreate();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
     private void showThemeSelectionDialog() {
-        String[] themes = {"Default", "Orange", "LCD"};
+        String[] themes = {getString(R.string.theme_default),
+                getString(R.string.theme_orange), getString(R.string.theme_lcd)};
         int[] themeIds = {R.style.Theme_Lines, R.style.Theme_Lines_Orange, R.style.Theme_Lines_LCD};
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -573,13 +647,13 @@ public class MainActivity extends AppCompatActivity {
         }
 
         new AlertDialog.Builder(this)
-                .setTitle("Select Theme")
+                .setTitle(R.string.select_theme)
                 .setSingleChoiceItems(themes, checkedItem, (dialog, which) -> {
                     prefs.edit().putInt(KEY_THEME, themeIds[which]).apply();
                     dialog.dismiss();
                     recreate();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 }

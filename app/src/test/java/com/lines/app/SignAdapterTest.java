@@ -18,12 +18,12 @@ public class SignAdapterTest {
     @Test
     public void subText_singleSeparatorForEveryState() {
         assertEquals("מרכז תחבורתי הארזים · אגד · live",
-                SignAdapter.arrivalSubText(arrival(false), true));
+                SignAdapter.arrivalSubText(arrival(false), true, false));
         assertEquals("מרכז תחבורתי הארזים · אגד · timetable",
-                SignAdapter.arrivalSubText(arrival(false), false));
+                SignAdapter.arrivalSubText(arrival(false), false, false));
         assertEquals("מרכז תחבורתי הארזים · אגד · בוטלה",
-                SignAdapter.arrivalSubText(arrival(true), false));
-        assertFalse(SignAdapter.arrivalSubText(arrival(false), true)
+                SignAdapter.arrivalSubText(arrival(true), false, true));
+        assertFalse(SignAdapter.arrivalSubText(arrival(false), true, false)
                 .contains("· ·"));
     }
 
@@ -32,12 +32,12 @@ public class SignAdapterTest {
         SignData sign = new SignData("39", "9895");
         sign.state = SignData.State.READY;
         sign.lastUpdatedEpochMillis = 100_000L;
-        assertEquals("עודכן עכשיו", SignAdapter.statusText(sign, 105_000L));
+        assertEquals("עודכן עכשיו", SignAdapter.statusText(sign, 105_000L, true));
         assertEquals("עודכן לפני 2 דקות",
-                SignAdapter.statusText(sign, 100_000L + 130_000L));
+                SignAdapter.statusText(sign, 100_000L + 130_000L, true));
         sign.scheduledOnly = true;
         assertEquals("לפי לוח הזמנים · עודכן עכשיו",
-                SignAdapter.statusText(sign, 105_000L));
+                SignAdapter.statusText(sign, 105_000L, true));
     }
 
     @Test
@@ -45,8 +45,41 @@ public class SignAdapterTest {
         Arrival arrival = arrival(false);
         arrival.etaEpochMillis = 11 * 60_000L;
         assertEquals("02:11 · in 11 min",
-                SignAdapter.arrivalMainText(arrival, 0L, false));
-        assertEquals("39 · 02:11 · in 11 min",
-                SignAdapter.arrivalMainText(arrival, 0L, true));
+                SignAdapter.arrivalMainText(arrival, 0L, false, false));
+        assertEquals("\u202A39\u202C · 02:11 · in 11 min",
+                SignAdapter.arrivalMainText(arrival, 0L, true, false));
+    }
+
+    @Test
+    public void texts_followInterfaceLanguage() {
+        assertEquals("מרכז תחבורתי הארזים · אגד · חי",
+                SignAdapter.arrivalSubText(arrival(false), true, true));
+        assertEquals("מרכז תחבורתי הארזים · אגד · לוח זמנים",
+                SignAdapter.arrivalSubText(arrival(false), false, true));
+        assertEquals("מרכז תחבורתי הארזים · אגד · cancelled",
+                SignAdapter.arrivalSubText(arrival(true), false, false));
+        Arrival arrival = arrival(false);
+        arrival.etaEpochMillis = 11 * 60_000L;
+        assertEquals("02:11 · בעוד 11 דקות",
+                SignAdapter.arrivalMainText(arrival, 0L, false, true));
+        SignData sign = new SignData("39", "9895");
+        sign.state = SignData.State.READY;
+        sign.lastUpdatedEpochMillis = 100_000L;
+        assertEquals("Updated just now",
+                SignAdapter.statusText(sign, 105_000L, false));
+        sign.scheduledOnly = true;
+        assertEquals("According to timetable · Updated just now",
+                SignAdapter.statusText(sign, 105_000L, false));
+    }
+
+    @Test
+    public void mainText_letterLineKeepsOrderAndSide() {
+        Arrival arrival = new Arrival("39א", "יעד", "אגד", 11 * 60_000L, true);
+        assertEquals("\u202A39א\u202C · 02:11 · in 11 min",
+                SignAdapter.arrivalMainText(arrival, 0L, true, false));
+        SignData sign = new SignData(java.util.Arrays.asList("39", "39א"), "9895");
+        assertEquals("\u202A39\u202C\n\u202A39א\u202C",
+                SignAdapter.headerLines(sign));
     }
 }
+

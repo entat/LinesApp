@@ -11,7 +11,7 @@
         android:icon="@mipmap/ic_launcher_img"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_img_round"
-        android:supportsRtl="false"
+        android:supportsRtl="true"
         android:theme="@style/Theme.Lines" >
         <activity
             android:name=".MainActivity"
