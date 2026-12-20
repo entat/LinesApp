@@ -81,6 +81,17 @@ Plain commits or pull requests do not trigger the update prompt;
 only a published release does. Installation itself always goes
 through Android's normal installer confirmation.
 
+## Easter egg
+
+Ten taps on the app name in the header and the duck shows up,
+sombrero over its glowing sock, dancing and singing. Only the X
+button on the opposite side of the screen dismisses it; tapping
+the duck or the app name again just makes it hop.
+
+The music is an original mariachi-flavoured riff generated in
+code, with the shout landing on the beat. No recording ships
+with the app.
+
 ## Building
 
 Android Studio, or:
