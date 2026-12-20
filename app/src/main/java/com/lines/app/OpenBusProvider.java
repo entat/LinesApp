@@ -49,8 +49,35 @@ public class OpenBusProvider implements ArrivalsProvider {
         return parse(json, lineNumber.trim(), now.toInstant().toEpochMilli());
     }
 
+    /**
+     * All planned departures of one line at one stop for today and
+     * tomorrow (including ones already gone), for the last-bus lookup.
+     */
+    public List<Arrival> fetchTodayAndTomorrow(String stopCode, String lineNumber)
+            throws ProviderException {
+        ZonedDateTime startOfToday = ZonedDateTime.now(ISRAEL)
+                .toLocalDate().atStartOfDay(ISRAEL);
+        String url = BASE_URL + "/gtfs_ride_stops/list"
+                + "?gtfs_stop__code=" + encode(stopCode.trim())
+                + "&gtfs_route__route_short_name=" + encode(lineNumber.trim())
+                + "&arrival_time_from=" + encode(startOfToday.toOffsetDateTime().toString())
+                + "&arrival_time_to=" + encode(startOfToday.plusDays(2)
+                        .toOffsetDateTime().toString())
+                + "&limit=500&order_by=" + encode("arrival_time asc");
+        String json = HttpJsonClient.get(url);
+        // now = start of today, so nothing from today counts as past.
+        return parse(json, lineNumber.trim(),
+                startOfToday.toInstant().toEpochMilli(), true).arrivals;
+    }
+
     /** Parses a gtfs_ride_stops response. Visible for tests. */
     static ProviderResult parse(String json, String lineNumber, long nowEpochMillis)
+            throws ProviderException {
+        return parse(json, lineNumber, nowEpochMillis, false);
+    }
+
+    private static ProviderResult parse(String json, String lineNumber,
+                                        long nowEpochMillis, boolean keepAll)
             throws ProviderException {
         JsonArray array;
         try {
@@ -89,7 +116,8 @@ public class OpenBusProvider implements ArrivalsProvider {
         arrivals.sort(Comparator.comparingLong(a -> a.etaEpochMillis));
         // More than the five rows a sign shows, so direction filtering
         // (and multi-line merging) still has arrivals to work with.
-        result.arrivals = arrivals.size() > 12
+        // The last-bus lookup needs the whole day, uncapped.
+        result.arrivals = !keepAll && arrivals.size() > 12
                 ? new ArrayList<>(arrivals.subList(0, 12)) : arrivals;
         return result;
     }

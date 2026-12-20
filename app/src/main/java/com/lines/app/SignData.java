@@ -52,6 +52,9 @@ public class SignData {
     /** Destinations seen per line in the latest fetch, before filtering. */
     public transient Map<String, List<String>> availableDirections =
             new LinkedHashMap<>();
+    /** Last-bus row expanded on the sign, and its loaded text. */
+    public transient boolean lastBusExpanded;
+    public transient String lastBusText;
 
     public SignData() {
     }

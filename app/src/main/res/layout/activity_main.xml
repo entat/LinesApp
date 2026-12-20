@@ -91,10 +91,142 @@
         </androidx.core.widget.NestedScrollView>
     </LinearLayout>
 
-    <com.google.android.material.navigation.NavigationView
-        android:id="@+id/navigation_view"
-        android:layout_width="wrap_content"
+    <!-- Small station-sign style settings panel: partial width only,
+         with the drawer scrim dimming the signs behind it. -->
+    <LinearLayout
+        android:id="@+id/settings_panel"
+        android:layout_width="248dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
-        app:menu="@menu/drawer_menu" />
+        android:orientation="vertical"
+        android:background="?attr/signCardFirst"
+        android:padding="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/settings"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:textColor="?attr/signCardText"
+                android:fontFamily="?attr/signFontFamily" />
+
+            <TextView
+                android:id="@+id/close_panel"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:gravity="center"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:text="✕"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="?attr/signCardText" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/menu_themes"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:alpha="0.75"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/theme_default_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/theme_default"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/theme_orange_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/theme_orange"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/theme_lcd_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/theme_lcd"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="@string/menu_language"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:alpha="0.75"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/language_hebrew_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="עברית"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/language_english_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="English"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+    </LinearLayout>
 </androidx.drawerlayout.widget.DrawerLayout>

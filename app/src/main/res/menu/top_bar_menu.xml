@@ -3,6 +3,6 @@
     <item
         android:id="@+id/action_settings"
         android:icon="@android:drawable/ic_menu_preferences"
-        android:title="Settings"
+        android:title="@string/settings"
         app:showAsAction="always" />
 </menu>

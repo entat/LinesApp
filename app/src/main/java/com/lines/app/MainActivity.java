@@ -3,7 +3,6 @@ package com.lines.app;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,6 +22,8 @@ import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.os.LocaleListCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.GravityCompat;
 import androidx.core.view.ViewCompat;
@@ -32,7 +33,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.navigation.NavigationView;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -88,21 +88,31 @@ public class MainActivity extends AppCompatActivity {
     };
 
     /**
-     * Interface language chosen in the drawer (Hebrew by default),
-     * persisted in preferences and applied to every resource lookup,
-     * which also flips the layout direction (RTL for Hebrew).
+     * Interface language chosen in the drawer (Hebrew by default).
+     * Applied through AppCompat per-app locales so every resource
+     * lookup — layouts, dialogs, menus — follows the chosen
+     * language instead of the system language, and the layout
+     * direction flips with it (RTL for Hebrew). Wrapping the base
+     * context manually does not work here: AppCompatActivity's own
+     * attachBaseContext re-wraps with the delegate's locales and
+     * silently overrides the manual configuration, which left
+     * resource strings (e.g. the add-sign dialog) in the system
+     * language while preference-driven text followed the choice.
+     *
+     * @return true when the locales changed and the activity is
+     *         being recreated with the chosen language
      */
-    @Override
-    protected void attachBaseContext(Context newBase) {
-        String language = newBase.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+    private boolean applyChosenLanguage() {
+        String language = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .getString(KEY_LANGUAGE, LANG_HEBREW);
-        Locale locale = new Locale(language);
-        Locale.setDefault(locale);
-        Configuration config = new Configuration(
-                newBase.getResources().getConfiguration());
-        config.setLocale(locale);
-        config.setLayoutDirection(locale);
-        super.attachBaseContext(newBase.createConfigurationContext(config));
+        LocaleListCompat current = AppCompatDelegate.getApplicationLocales();
+        if (!current.isEmpty()
+                && language.equals(current.get(0).getLanguage())) {
+            return false;
+        }
+        AppCompatDelegate.setApplicationLocales(
+                LocaleListCompat.forLanguageTags(language));
+        return true;
     }
 
     static boolean isHebrew(Context context) {
@@ -118,28 +128,60 @@ public class MainActivity extends AppCompatActivity {
 
         setTheme(themeId);
         super.onCreate(savedInstanceState);
+        if (applyChosenLanguage()) {
+            // Recreated with the chosen language; build nothing yet.
+            return;
+        }
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
         DrawerLayout drawerLayout = findViewById(R.id.drawer_layout);
-        NavigationView navigationView = findViewById(R.id.navigation_view);
+        // Dim the signs behind the small settings panel.
+        drawerLayout.setScrimColor(0x66000000);
         MaterialToolbar topAppBar = findViewById(R.id.topAppBar);
 
         topAppBar.setNavigationOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.END));
+        findViewById(R.id.close_panel).setOnClickListener(
+                v -> drawerLayout.closeDrawer(GravityCompat.END));
 
-        navigationView.setNavigationItemSelectedListener(item -> {
-            if (item.getItemId() == R.id.menu_themes) {
-                showThemeSelectionDialog();
-                drawerLayout.closeDrawer(GravityCompat.END);
-                return true;
+        // Themes and language live directly in the panel; the
+        // current choice is marked. Tapping outside closes it
+        // (DrawerLayout scrim), as does the close button.
+        int[] themeOptionIds = {R.id.theme_default_option,
+                R.id.theme_orange_option, R.id.theme_lcd_option};
+        int[] themeIds = {R.style.Theme_Lines, R.style.Theme_Lines_Orange,
+                R.style.Theme_Lines_LCD};
+        for (int i = 0; i < themeOptionIds.length; i++) {
+            TextView option = findViewById(themeOptionIds[i]);
+            option.setTypeface(SignAdapter.hebrewTypeface(this));
+            if (themeIds[i] == themeId) {
+                option.setText("✓ " + option.getText());
             }
-            if (item.getItemId() == R.id.menu_language) {
-                showLanguageSelectionDialog();
+            int chosenTheme = themeIds[i];
+            option.setOnClickListener(v -> {
+                prefs.edit().putInt(KEY_THEME, chosenTheme).apply();
                 drawerLayout.closeDrawer(GravityCompat.END);
-                return true;
+                recreate();
+            });
+        }
+        String[] languageCodes = {LANG_HEBREW, LANG_ENGLISH};
+        int[] languageOptionIds = {R.id.language_hebrew_option,
+                R.id.language_english_option};
+        String currentLanguage = prefs.getString(KEY_LANGUAGE, LANG_HEBREW);
+        for (int i = 0; i < languageOptionIds.length; i++) {
+            TextView option = findViewById(languageOptionIds[i]);
+            option.setTypeface(SignAdapter.hebrewTypeface(this));
+            if (languageCodes[i].equals(currentLanguage)) {
+                option.setText("✓ " + option.getText());
             }
-            return false;
-        });
+            String chosenLanguage = languageCodes[i];
+            option.setOnClickListener(v -> {
+                prefs.edit().putString(KEY_LANGUAGE, chosenLanguage).apply();
+                drawerLayout.closeDrawer(GravityCompat.END);
+                AppCompatDelegate.setApplicationLocales(
+                        LocaleListCompat.forLanguageTags(chosenLanguage));
+            });
+        }
 
         Button btnAdd = findViewById(R.id.btnAdd);
         RecyclerView recyclerView = findViewById(R.id.recyclerView);
@@ -148,33 +190,13 @@ public class MainActivity extends AppCompatActivity {
         loadData();
 
         adapter = new SignAdapter(signDataList, isHebrew(this),
-                position -> {
-                    SignData sign = signDataList.get(position);
-                    AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                            .setTitle(R.string.remove_sign_title)
-                            .setMessage(R.string.remove_sign_message)
-                            .setPositiveButton(R.string.remove, (dialog, which) -> {
-                                signDataList.remove(position);
-                                saveData();
-                                adapter.notifyDataSetChanged();
-                            })
-                            .setNegativeButton(R.string.cancel, null);
-                    // Only offered when a line on this sign actually
-                    // runs in more than one direction at this stop.
-                    if (hasDirectionOptions(sign)) {
-                        builder.setNeutralButton(R.string.choose_direction,
-                                (dialog, which) -> {
-                                    for (String line : sign.lines()) {
-                                        sign.resetDirectionChoice(line);
-                                    }
-                                    saveData();
-                                    maybePromptDirections(sign, true);
-                                });
-                    }
-                    builder.show();
-                },
+                // Long press = sign actions. A normal tap stays a
+                // manual refresh (below) and is not overridden.
+                position -> showSignOptions(signDataList.get(position), position),
                 // Tap = manual refresh / retry after an error.
                 position -> refreshSign(signDataList.get(position)));
+        adapter.setOnLastBusClickListener(
+                position -> toggleLastBus(signDataList.get(position), position));
         recyclerView.setAdapter(adapter);
 
         btnAdd.setOnClickListener(v -> showAddSignDialog());
@@ -225,6 +247,150 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean directionDialogShowing;
+
+    /** Long-press actions for one sign. Tap stays refresh. */
+    @SuppressLint("NotifyDataSetChanged")
+    private void showSignOptions(SignData sign, int position) {
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        // Only offered when a line on this sign actually runs in
+        // more than one direction at this stop.
+        if (hasDirectionOptions(sign)) {
+            labels.add(getString(R.string.choose_direction));
+            actions.add(() -> {
+                for (String line : sign.lines()) {
+                    sign.resetDirectionChoice(line);
+                }
+                saveData();
+                maybePromptDirections(sign, true);
+            });
+        }
+        labels.add(getString(R.string.remove_sign_title));
+        actions.add(() -> new AlertDialog.Builder(this)
+                .setTitle(R.string.remove_sign_title)
+                .setMessage(R.string.remove_sign_message)
+                .setPositiveButton(R.string.remove, (dialog, which) -> {
+                    signDataList.remove(position);
+                    saveData();
+                    adapter.notifyDataSetChanged();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show());
+        new AlertDialog.Builder(this)
+                .setTitle(signTitle(sign))
+                .setItems(labels.toArray(new String[0]),
+                        (dialog, which) -> actions.get(which).run())
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private String signTitle(SignData sign) {
+        boolean hebrew = isHebrew(this);
+        String name = hebrew ? sign.stopName
+                : (sign.stopNameEn != null ? sign.stopNameEn
+                        : NameTranslator.toEnglish(sign.stopName));
+        return name == null || name.isEmpty()
+                ? String.valueOf(sign.stopCode) : name;
+    }
+
+    /**
+     * Last planned departure of the day per line on this sign, from
+     * the timetable. Toggled by the visible chip on the sign itself:
+     * expands a row inside the sign, a second tap closes it. Loads
+     * in the background; the board is never blocked. A normal tap
+     * on the sign body stays a refresh, long press stays actions.
+     */
+    private void toggleLastBus(SignData sign, int position) {
+        if (sign.lastBusExpanded) {
+            sign.lastBusExpanded = false;
+            adapter.notifyItemChanged(position);
+            return;
+        }
+        sign.lastBusExpanded = true;
+        sign.lastBusText = getString(R.string.last_bus_loading);
+        adapter.notifyItemChanged(position);
+        executor.execute(() -> {
+            String message;
+            try {
+                OpenBusProvider provider = new OpenBusProvider();
+                StringBuilder sb = new StringBuilder();
+                for (String line : sign.lines()) {
+                    List<Arrival> all = provider.fetchTodayAndTomorrow(
+                            sign.stopCode, line);
+                    // Respect a chosen direction, when there is one.
+                    String chosen = sign.chosenDirection(line);
+                    if (chosen != null) {
+                        List<Arrival> filtered = new ArrayList<>();
+                        for (Arrival arrival : all) {
+                            if (arrival.destination == null
+                                    || SignData.sameDirection(chosen,
+                                            arrival.destination)) {
+                                filtered.add(arrival);
+                            }
+                        }
+                        all = filtered;
+                    }
+                    LastBus last = LastBus.pick(all,
+                            System.currentTimeMillis(), OpenBusProvider.ISRAEL);
+                    if (sb.length() > 0) {
+                        sb.append("\n");
+                    }
+                    sb.append(lastBusText(line, last));
+                }
+                message = sb.toString();
+            } catch (Exception e) {
+                message = getString(R.string.last_bus_error);
+            }
+            String result = message;
+            runOnUiThread(() -> {
+                sign.lastBusText = result;
+                if (!isFinishing() && !isDestroyed()) {
+                    int current = signDataList.indexOf(sign);
+                    if (current >= 0) {
+                        adapter.notifyItemChanged(current);
+                    }
+                }
+            });
+        });
+    }
+
+    private String lastBusText(String line, LastBus last) {
+        boolean hebrew = isHebrew(this);
+        if (last.today == null && last.tomorrow == null) {
+            return getString(R.string.last_bus_none, line);
+        }
+        StringBuilder sb = new StringBuilder();
+        if (last.today != null) {
+            sb.append(getString(R.string.last_bus_today, line,
+                    formatTime(last.today.etaEpochMillis),
+                    destinationLabel(last.today, hebrew)));
+            if (last.todayPassed) {
+                sb.append("\n").append(getString(R.string.last_bus_passed));
+            }
+        } else {
+            sb.append(getString(R.string.last_bus_none_today, line));
+        }
+        if ((last.today == null || last.todayPassed) && last.tomorrow != null) {
+            sb.append("\n").append(getString(R.string.last_bus_tomorrow, line,
+                    formatTime(last.tomorrow.etaEpochMillis),
+                    destinationLabel(last.tomorrow, hebrew)));
+        }
+        return sb.toString();
+    }
+
+    private String destinationLabel(Arrival arrival, boolean hebrew) {
+        String dest = Arrival.cleanDestination(arrival.destination);
+        if (dest == null) {
+            return "";
+        }
+        return " · " + (hebrew ? dest : NameTranslator.toEnglish(dest));
+    }
+
+    private String formatTime(long epochMillis) {
+        return java.time.Instant.ofEpochMilli(epochMillis)
+                .atZone(OpenBusProvider.ISRAEL).toLocalTime()
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
+    }
 
     private boolean hasDirectionOptions(SignData sign) {
         for (List<String> destinations : sign.availableDirections.values()) {
@@ -717,47 +883,4 @@ public class MainActivity extends AppCompatActivity {
         return error;
     }
 
-    private void showLanguageSelectionDialog() {
-        // Language names always in their own language.
-        String[] languages = {"עברית", "English"};
-        String[] codes = {LANG_HEBREW, LANG_ENGLISH};
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        int checkedItem = LANG_ENGLISH.equals(
-                prefs.getString(KEY_LANGUAGE, LANG_HEBREW)) ? 1 : 0;
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.select_language)
-                .setSingleChoiceItems(languages, checkedItem, (dialog, which) -> {
-                    prefs.edit().putString(KEY_LANGUAGE, codes[which]).apply();
-                    dialog.dismiss();
-                    recreate();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
-
-    private void showThemeSelectionDialog() {
-        String[] themes = {getString(R.string.theme_default),
-                getString(R.string.theme_orange), getString(R.string.theme_lcd)};
-        int[] themeIds = {R.style.Theme_Lines, R.style.Theme_Lines_Orange, R.style.Theme_Lines_LCD};
-
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        int currentThemeId = prefs.getInt(KEY_THEME, R.style.Theme_Lines);
-        int checkedItem = 0;
-        for (int i = 0; i < themeIds.length; i++) {
-            if (themeIds[i] == currentThemeId) {
-                checkedItem = i;
-                break;
-            }
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.select_theme)
-                .setSingleChoiceItems(themes, checkedItem, (dialog, which) -> {
-                    prefs.edit().putInt(KEY_THEME, themeIds[which]).apply();
-                    dialog.dismiss();
-                    recreate();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
 }

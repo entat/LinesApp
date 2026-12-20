@@ -38,6 +38,10 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         void onSignClick(int position);
     }
 
+    public interface OnLastBusClickListener {
+        void onLastBusClick(int position);
+    }
+
     private static final ZoneId ISRAEL = ZoneId.of("Asia/Jerusalem");
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("HH:mm", Locale.US);
@@ -46,6 +50,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     private final OnSignLongClickListener longClickListener;
     private final OnSignClickListener clickListener;
+    private OnLastBusClickListener lastBusClickListener;
     private final boolean hebrew;
     List<SignData> signDataList;
 
@@ -56,6 +61,10 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         this.hebrew = hebrew;
         this.longClickListener = longClickListener;
         this.clickListener = clickListener;
+    }
+
+    public void setOnLastBusClickListener(OnLastBusClickListener listener) {
+        this.lastBusClickListener = listener;
     }
 
     @NonNull
@@ -158,6 +167,30 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         holder.status.setTextDirection(direction);
         for (TextView sub : holder.subRows) {
             sub.setTextDirection(direction);
+        }
+        // Visible last-bus chip on the sign itself. Its own click
+        // listener consumes the tap, so it never also refreshes.
+        holder.lastBusChip.setTypeface(
+                hebrewTypeface(holder.itemView.getContext()));
+        holder.lastBusChip.setTextDirection(direction);
+        holder.lastBusChip.setOnClickListener(v -> {
+            if (lastBusClickListener != null) {
+                int pos = holder.getBindingAdapterPosition();
+                if (pos != RecyclerView.NO_POSITION) {
+                    lastBusClickListener.onLastBusClick(pos);
+                }
+            }
+        });
+        holder.lastBusDetails.setTypeface(
+                hebrewTypeface(holder.itemView.getContext()));
+        holder.lastBusDetails.setTextDirection(direction);
+        if (sign.lastBusExpanded) {
+            holder.lastBusDetails.setVisibility(View.VISIBLE);
+            holder.lastBusDetails.setText(withHebrewFont(
+                    sign.lastBusText == null ? "" : sign.lastBusText,
+                    hebrewTypeface(holder.itemView.getContext())));
+        } else {
+            holder.lastBusDetails.setVisibility(View.GONE);
         }
 
         holder.itemView.setOnLongClickListener(v -> {
@@ -464,6 +497,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         TextView[] mainRows;
         TextView[] subRows;
         TextView status;
+        TextView lastBusChip;
+        TextView lastBusDetails;
 
         public SignViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -488,6 +523,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                     itemView.findViewById(R.id.row4Sub),
                     itemView.findViewById(R.id.row5Sub)};
             status = itemView.findViewById(R.id.status);
+            lastBusChip = itemView.findViewById(R.id.lastBusChip);
+            lastBusDetails = itemView.findViewById(R.id.lastBusDetails);
         }
     }
 }
