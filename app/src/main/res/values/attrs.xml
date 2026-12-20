@@ -9,4 +9,6 @@
     <attr name="signVerticalDivider" format="color|reference" />
     <attr name="signFontFamily" format="reference" />
     <attr name="menuButtonIcon" format="reference" />
+    <!-- Orange dot-matrix font is much wider: its main rows may shrink further. -->
+    <attr name="signMainRowCompactText" format="boolean" />
 </resources>

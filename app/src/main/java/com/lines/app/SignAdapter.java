@@ -97,6 +97,21 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         holder.blueSquare.setText(withSignFonts(headerLines(sign), holder.itemView.getContext()));
         holder.topWhite.setText(withSignFonts(headerText(sign, language), holder.itemView.getContext()));
 
+        // The orange dot-matrix font is far wider than the yellow sign
+        // font, so only that theme lets the main row shrink below the
+        // layout floor (26sp) instead of ellipsizing away "דקות".
+        // Other themes keep the layout values untouched.
+        TypedValue compact = new TypedValue();
+        if (holder.itemView.getContext().getTheme().resolveAttribute(
+                R.attr.signMainRowCompactText, compact, true)
+                && compact.data != 0) {
+            for (TextView main : holder.mainRows) {
+                main.setEllipsize(null);
+                main.setAutoSizeTextTypeUniformWithConfiguration(
+                        14, 44, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
+        }
+
         int normalColor = themeColor(holder.itemView.getContext(), R.attr.signCardText);
         int liveColor = themeColor(holder.itemView.getContext(), R.attr.signCardTextLine);
         int arrivalCount = sign.arrivals == null ? 0
