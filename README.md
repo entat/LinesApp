@@ -78,8 +78,11 @@ an update:
    `v1.2`, and attach the APK file to the release.
 
 Plain commits or pull requests do not trigger the update prompt;
-only a published release does. Installation itself always goes
-through Android's normal installer confirmation.
+only a published release does. A failed check (offline, GitHub
+unreachable) is retried on the next launch instead of counting
+as an up-to-date answer, and each version is offered once.
+Installation itself always goes through Android's normal
+installer confirmation.
 
 ## Easter egg
 

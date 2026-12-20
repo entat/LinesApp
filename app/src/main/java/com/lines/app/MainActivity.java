@@ -486,8 +486,6 @@ public class MainActivity extends AppCompatActivity {
         if (System.currentTimeMillis() - lastCheck < 24L * 60 * 60 * 1000) {
             return;
         }
-        prefs.edit().putLong("LastUpdateCheck",
-                System.currentTimeMillis()).apply();
         String installed;
         try {
             installed = getPackageManager()
@@ -496,23 +494,43 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         executor.execute(() -> {
-            UpdateChecker.Update update = UpdateChecker.check(installed);
+            UpdateChecker.Result result = UpdateChecker.check(installed);
+            if (!result.succeeded) {
+                // Offline or GitHub unreachable: do not stamp the
+                // check, so the next launch retries instead of
+                // waiting a whole day on a failed attempt.
+                return;
+            }
+            prefs.edit().putLong("LastUpdateCheck",
+                    System.currentTimeMillis()).apply();
+            UpdateChecker.Update update = result.update;
             if (update == null || update.version.equals(
                     prefs.getString("UpdateOffered", null))) {
                 return;
             }
-            prefs.edit().putString("UpdateOffered", update.version).apply();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) {
+                    // Not shown, so not offered: a later launch
+                    // can still present this version.
                     return;
                 }
+                prefs.edit().putString("UpdateOffered", update.version)
+                        .apply();
                 SignDialog.showMessage(this,
                         getString(R.string.update_title),
                         getString(R.string.update_message, update.version),
                         getString(R.string.update_download),
-                        () -> startActivity(new android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                android.net.Uri.parse(update.downloadUrl))),
+                        () -> {
+                            try {
+                                startActivity(new android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(
+                                                update.downloadUrl)));
+                            } catch (RuntimeException ignored) {
+                                // No browser to hand the link to;
+                                // the board keeps working.
+                            }
+                        },
                         getString(R.string.update_later));
             });
         });
