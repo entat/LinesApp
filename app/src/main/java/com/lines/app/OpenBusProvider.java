@@ -64,7 +64,15 @@ public class OpenBusProvider implements ArrivalsProvider {
                 + "&arrival_time_to=" + encode(startOfToday.plusDays(2)
                         .toOffsetDateTime().toString())
                 + "&limit=500&order_by=" + encode("arrival_time asc");
-        String json = HttpJsonClient.get(url);
+        // The timetable service is slow (often 7-10s for a full day,
+        // more on mobile data), so this lookup gets a long read
+        // timeout and one retry instead of failing at 15s.
+        String json;
+        try {
+            json = HttpJsonClient.get(url, 45_000);
+        } catch (ProviderException first) {
+            json = HttpJsonClient.get(url, 45_000);
+        }
         // now = start of today, so nothing from today counts as past.
         return parse(json, lineNumber.trim(),
                 startOfToday.toInstant().toEpochMilli(), true).arrivals;

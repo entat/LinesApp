@@ -15,12 +15,16 @@ final class HttpJsonClient {
     }
 
     static String get(String url) throws ProviderException {
+        return get(url, 15_000);
+    }
+
+    static String get(String url, int readTimeoutMs) throws ProviderException {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setRequestMethod("GET");
             connection.setConnectTimeout(10_000);
-            connection.setReadTimeout(15_000);
+            connection.setReadTimeout(readTimeoutMs);
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "LinesApp (Android)");
             int status = connection.getResponseCode();

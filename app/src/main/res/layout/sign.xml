@@ -382,7 +382,7 @@
         <TextView
             android:id="@+id/lastBusChip"
             android:layout_width="wrap_content"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:gravity="center"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
@@ -393,7 +393,7 @@
             android:maxLines="1"
             android:clickable="true"
             android:focusable="true"
-            android:textColor="?attr/signCardText"
+            android:textColor="?attr/signCardTextSquare"
             android:fontFamily="?attr/signFontFamily" />
     </LinearLayout>
 
