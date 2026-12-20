@@ -22,7 +22,7 @@
         android:layout_height="wrap_content"
         android:autofillHints="Line Number"
         android:hint="@string/line_number"
-        android:inputType="number"
+        android:inputType="text"
         android:textColor="?attr/signCardText"
         android:textSize="30sp"
         android:fontFamily="?attr/signFontFamily"

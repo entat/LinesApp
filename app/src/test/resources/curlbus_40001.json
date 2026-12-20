@@ -1,0 +1,85 @@
+{
+  "errors": null,
+  "timestamp": "2026-12-20T14:55:32+02:00",
+  "visits": {
+    "40001": [
+      {
+        "producer": "SIRI",
+        "timestamp": "2026-12-20 14:55:22+02:00",
+        "stop_code": "40001",
+        "line_id": "14990",
+        "route_id": "14990",
+        "direction_id": "1",
+        "line_name": "80",
+        "operator_id": "18",
+        "destination_id": "2666",
+        "vehicle_ref": "47171804",
+        "eta": "2026-12-20 15:04:00+02:00",
+        "trip_id": "586022283_201226",
+        "status": null,
+        "departed": "2026-12-20 14:40:00+02:00",
+        "location": {
+          "lat": "32.525375",
+          "lon": "34.908763"
+        },
+        "static_info": {
+          "route": {
+            "destination": {
+              "code": "2666",
+              "name": {
+                "AR": "محطة أخيرة محطة قطار كيساريا–بارديس حنّه/إنزال",
+                "EN": "Train Depot Caesarea Pardes Hanna/Disembark",
+                "HE": "מסוף רכבת קיסריה פרדס חנה/הורדה"
+              },
+              "address": {
+                "street": "",
+                "city": "Pardes Hana Karkur",
+                "platform": "",
+                "floor": "",
+                "city_multilingual": {
+                  "HE": "פרדס חנה כרכור",
+                  "EN": "Pardes Hana Karkur"
+                }
+              },
+              "location": {
+                "lat": 32.486107,
+                "lon": 34.95359
+              }
+            },
+            "agency": {
+              "name": {
+                "HE": "קווים",
+                "EN": "Kavim"
+              },
+              "url": "http://www.kavim-t.co.il"
+            },
+            "headsign": {
+              "HE": "פרדס חנה כרכור_תחנת הרכבת"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "stop_info": {
+    "name": {
+      "AR": "أمبي تياترون",
+      "EN": "Amphitheatre",
+      "HE": "אמפיתאטרון"
+    },
+    "address": {
+      "street": "",
+      "city": "Caesarea",
+      "platform": "",
+      "floor": "",
+      "city_multilingual": {
+        "HE": "קיסריה",
+        "EN": "Caesarea"
+      }
+    },
+    "location": {
+      "lat": 32.496682,
+      "lon": 34.892801
+    }
+  }
+}

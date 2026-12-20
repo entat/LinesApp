@@ -1,0 +1,118 @@
+package com.lines.app;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import org.junit.Test;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.util.stream.Collectors;
+
+/**
+ * Parser tests against saved real API responses
+ * (src/test/resources/curlbus_40001.json was captured live from
+ * https://curlbus.app/40001; openbus_ride_stops.json mirrors the live
+ * Open Bus gtfs_ride_stops shape for the same stop and line).
+ */
+public class ProviderParsingTest {
+
+    private static String fixture(String name) throws Exception {
+        try (InputStream in = ProviderParsingTest.class.getResourceAsStream("/" + name)) {
+            if (in == null) {
+                fail("Missing fixture " + name);
+            }
+            return new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))
+                    .lines().collect(Collectors.joining("\n"));
+        }
+    }
+
+    @Test
+    public void curlbus_parsesLiveArrivalsForRequestedLine() throws Exception {
+        ProviderResult result = CurlbusProvider.parse(
+                fixture("curlbus_40001.json"), "40001", "80");
+
+        assertEquals("אמפיתאטרון", result.stopName);
+        assertFalse(result.scheduledOnly);
+        assertFalse(result.arrivals.isEmpty());
+        Arrival first = result.arrivals.get(0);
+        assertEquals("80", first.lineNumber);
+        assertTrue(first.live);
+        assertTrue(first.destination.contains("קיסריה"));
+        assertEquals("קווים", first.operator);
+        for (int i = 1; i < result.arrivals.size(); i++) {
+            assertTrue(result.arrivals.get(i).etaEpochMillis
+                    >= result.arrivals.get(i - 1).etaEpochMillis);
+        }
+    }
+
+    @Test
+    public void curlbus_filtersOtherLines() throws Exception {
+        ProviderResult result = CurlbusProvider.parse(
+                fixture("curlbus_40001.json"), "40001", "999");
+        assertTrue(result.arrivals.isEmpty());
+        // Stop name is still known even when the line has no live departures.
+        assertEquals("אמפיתאטרון", result.stopName);
+    }
+
+    @Test
+    public void curlbus_invalidStopIsDefinitive() {
+        try {
+            CurlbusProvider.parse("{\"errors\": [\"Invalid stop code 21345\\n\"]}",
+                    "21345", "80");
+            fail("Expected ProviderException");
+        } catch (ProviderException e) {
+            assertTrue(e.invalidStop);
+        }
+    }
+
+    @Test
+    public void curlbus_etaParsing() {
+        long eta = CurlbusProvider.parseEta("2026-12-20 15:04:00+02:00");
+        assertEquals(OffsetDateTime.parse("2026-12-20T15:04:00+02:00")
+                .toInstant().toEpochMilli(), eta);
+        assertEquals(-1, CurlbusProvider.parseEta("not a time"));
+        assertEquals(-1, CurlbusProvider.parseEta(null));
+    }
+
+    @Test
+    public void openBus_parsesPlannedArrivalsAndDestination() throws Exception {
+        long now = OffsetDateTime.parse("2026-12-20T12:00:00+00:00")
+                .toInstant().toEpochMilli();
+        ProviderResult result = OpenBusProvider.parse(
+                fixture("openbus_ride_stops.json"), "80", now);
+
+        assertTrue(result.scheduledOnly);
+        assertEquals("אמפיתאטרון", result.stopName);
+        assertEquals(2, result.arrivals.size());
+        Arrival first = result.arrivals.get(0);
+        assertFalse(first.live);
+        assertEquals("קווים", first.operator);
+        // Direction 1 -> second part of the long name, alternative suffix stripped.
+        assertEquals("מסוף רכבת קיסריה פרדס חנה/הורדה-פרדס חנה כרכור",
+                first.destination);
+    }
+
+    @Test
+    public void openBus_skipsPastDepartures() throws Exception {
+        long now = OffsetDateTime.parse("2026-12-20T14:00:00+00:00")
+                .toInstant().toEpochMilli();
+        ProviderResult result = OpenBusProvider.parse(
+                fixture("openbus_ride_stops.json"), "80", now);
+        assertEquals(1, result.arrivals.size());
+    }
+
+    @Test
+    public void destinationFromLongName_bothDirections() {
+        String longName = "Origin<->Destination-10";
+        assertEquals("Destination",
+                OpenBusProvider.destinationFromLongName(longName, "1"));
+        assertEquals("Origin",
+                OpenBusProvider.destinationFromLongName(longName, "2"));
+    }
+}

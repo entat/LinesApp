@@ -1,0 +1,167 @@
+package com.lines.app;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Planned (timetable) arrivals from the Open Bus Stride API by the Public
+ * Knowledge Workshop (Hasadna): https://open-bus-stride-api.hasadna.org.il
+ * Free, no authentication. Used as a fallback when live data is unavailable;
+ * results are always marked scheduled-only so the UI can label them
+ * "according to timetable" and never present them as real-time.
+ *
+ * Endpoints verified against the live API:
+ *   GET /gtfs_stops/list?code=<stop_code>&date_from=..&date_to=..
+ *   GET /gtfs_ride_stops/list?gtfs_stop__code=..&gtfs_route__route_short_name=..
+ *       &arrival_time_from=<ISO>&arrival_time_to=<ISO>&order_by=arrival_time asc
+ * arrival_time is returned in UTC with offset; we convert to epoch millis
+ * and format in Asia/Jerusalem in the UI.
+ */
+public class OpenBusProvider implements ArrivalsProvider {
+
+    static final String BASE_URL = "https://open-bus-stride-api.hasadna.org.il";
+    static final ZoneId ISRAEL = ZoneId.of("Asia/Jerusalem");
+
+    @Override
+    public ProviderResult fetch(String stopCode, String lineNumber) throws ProviderException {
+        ZonedDateTime now = ZonedDateTime.now(ISRAEL);
+        // Look ahead 36 hours so late-night / Shabbat signs still show the
+        // next planned departures instead of an empty board.
+        String url = BASE_URL + "/gtfs_ride_stops/list"
+                + "?gtfs_stop__code=" + encode(stopCode.trim())
+                + "&gtfs_route__route_short_name=" + encode(lineNumber.trim())
+                + "&arrival_time_from=" + encode(now.toOffsetDateTime().toString())
+                + "&arrival_time_to=" + encode(now.plusHours(36).toOffsetDateTime().toString())
+                + "&limit=20&order_by=" + encode("arrival_time asc");
+        String json = HttpJsonClient.get(url);
+        return parse(json, lineNumber.trim(), now.toInstant().toEpochMilli());
+    }
+
+    /** Parses a gtfs_ride_stops response. Visible for tests. */
+    static ProviderResult parse(String json, String lineNumber, long nowEpochMillis)
+            throws ProviderException {
+        JsonArray array;
+        try {
+            array = JsonParser.parseString(json).getAsJsonArray();
+        } catch (RuntimeException e) {
+            throw new ProviderException("Bad response from Open Bus", e);
+        }
+        ProviderResult result = new ProviderResult();
+        result.source = "Open Bus (planned)";
+        result.scheduledOnly = true;
+
+        List<Arrival> arrivals = new ArrayList<>();
+        for (JsonElement element : array) {
+            if (!element.isJsonObject()) {
+                continue;
+            }
+            JsonObject row = element.getAsJsonObject();
+            if (result.stopName == null) {
+                result.stopName = asString(row.get("gtfs_stop__name"));
+            }
+            long eta = parseTime(asString(row.get("arrival_time")));
+            // Skip departures already gone (small grace for clock skew).
+            if (eta <= 0 || eta < nowEpochMillis - 60_000) {
+                continue;
+            }
+            String destination = destinationFromLongName(
+                    asString(row.get("gtfs_route__route_long_name")),
+                    asString(row.get("gtfs_route__route_direction")));
+            arrivals.add(new Arrival(
+                    lineNumber,
+                    destination,
+                    asString(row.get("gtfs_route__agency_name")),
+                    eta,
+                    false));
+        }
+        arrivals.sort(Comparator.comparingLong(a -> a.etaEpochMillis));
+        result.arrivals = arrivals.size() > 5
+                ? new ArrayList<>(arrivals.subList(0, 5)) : arrivals;
+        return result;
+    }
+
+    /**
+     * GTFS route_long_name looks like "Origin<->Destination-10".
+     * Direction "1" travels towards the second part, otherwise the first.
+     */
+    static String destinationFromLongName(String longName, String direction) {
+        if (longName == null) {
+            return null;
+        }
+        String[] parts = longName.split("<->", -1);
+        String dest = parts.length == 2
+                ? ("1".equals(direction) ? parts[1] : parts[0])
+                : longName;
+        // Strip a trailing "-<alternative>" suffix, e.g. ".../הורדה-10".
+        dest = dest.replaceFirst("-\\d+$", "").trim();
+        return dest.isEmpty() ? null : dest;
+    }
+
+    @Override
+    public String validate(String stopCode, String lineNumber) {
+        try {
+            ZonedDateTime now = ZonedDateTime.now(ISRAEL);
+            String today = now.toLocalDate().toString();
+            String tomorrow = now.plusDays(1).toLocalDate().toString();
+            String stopsJson = HttpJsonClient.get(BASE_URL + "/gtfs_stops/list"
+                    + "?code=" + encode(stopCode.trim())
+                    + "&date_from=" + today + "&date_to=" + tomorrow + "&limit=1");
+            JsonArray stops = JsonParser.parseString(stopsJson).getAsJsonArray();
+            if (stops.size() == 0) {
+                return "Stop " + stopCode + " was not found. Check the number on the stop sign.";
+            }
+            // Does this line stop here at all in the coming week?
+            // (A week covers Shabbat and infrequent lines.)
+            String ridesJson = HttpJsonClient.get(BASE_URL + "/gtfs_ride_stops/list"
+                    + "?gtfs_stop__code=" + encode(stopCode.trim())
+                    + "&gtfs_route__route_short_name=" + encode(lineNumber.trim())
+                    + "&arrival_time_from=" + encode(now.toOffsetDateTime().toString())
+                    + "&arrival_time_to=" + encode(now.plusDays(7).toOffsetDateTime().toString())
+                    + "&limit=1");
+            JsonArray rides = JsonParser.parseString(ridesJson).getAsJsonArray();
+            if (rides.size() == 0) {
+                return "Line " + lineNumber + " does not stop at stop " + stopCode + ".";
+            }
+            return null;
+        } catch (ProviderException e) {
+            return NETWORK_ERROR_PREFIX + e.getMessage();
+        } catch (RuntimeException e) {
+            return NETWORK_ERROR_PREFIX + e.getMessage();
+        }
+    }
+
+    static long parseTime(String time) {
+        if (time == null) {
+            return -1;
+        }
+        try {
+            return OffsetDateTime.parse(time.trim()).toInstant().toEpochMilli();
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    private static String asString(JsonElement element) {
+        return element != null && element.isJsonPrimitive() ? element.getAsString() : null;
+    }
+
+    private static String encode(String value) {
+        try {
+            return URLEncoder.encode(value, StandardCharsets.UTF_8.name());
+        } catch (UnsupportedEncodingException e) {
+            return value;
+        }
+    }
+}

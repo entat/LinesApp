@@ -1,25 +1,59 @@
 package com.lines.app;
 
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A personal station sign: one line at one stop, with its next arrivals.
+ *
+ * Persisted as JSON in SharedPreferences. The cached {@link #arrivals} list
+ * doubles as the offline cache, so a sign shows its last known times
+ * immediately on launch while fresh data loads.
+ *
+ * Legacy signs saved by older versions used {@code LineNumber}/{@code Station}
+ * plus five hard-coded time rows. {@link MainActivity} migrates those fields
+ * into {@link #lineNumber}/{@link #stopCode} on load; the fake rows are dropped.
+ */
 public class SignData {
-    String LineNumber;
-    String Station;
-    String Row1;
-    String Row2;
-    String Row3;
-    String Row4;
-    String Row5;
 
+    public enum State {LOADING, READY, EMPTY, ERROR}
 
-    public SignData(String lineNumber, String station, String row1, String row2, String row3, String row4, String row5) {
-        LineNumber = lineNumber;
-        Station = station;
-        Row1 = row1;
-        Row2 = row2;
-        Row3 = row3;
-        Row4 = row4;
-        Row5 = row5;
+    public String lineNumber;
+    /** Public stop code printed on the stop sign (not the internal GTFS stop_id). */
+    public String stopCode;
+    public String stopName;
+    public String destination;
+    public String operator;
+    public List<Arrival> arrivals = new ArrayList<>();
+    /** When {@link #arrivals} were last fetched, epoch milliseconds; 0 = never. */
+    public long lastUpdatedEpochMillis;
+    /** True when the cached arrivals are planned timetable times, not live. */
+    public boolean scheduledOnly;
+
+    // Transient UI state, not persisted.
+    public transient State state = State.LOADING;
+    public transient String errorMessage;
+
+    public SignData() {
     }
 
+    public SignData(String lineNumber, String stopCode) {
+        this.lineNumber = lineNumber;
+        this.stopCode = stopCode;
+    }
 
-
+    public void applyResult(ProviderResult result) {
+        if (result.stopName != null && !result.stopName.isEmpty()) {
+            stopName = result.stopName;
+        }
+        arrivals = result.arrivals != null ? result.arrivals : new ArrayList<>();
+        lastUpdatedEpochMillis = result.fetchedAtEpochMillis;
+        scheduledOnly = result.scheduledOnly;
+        if (!arrivals.isEmpty()) {
+            destination = arrivals.get(0).destination;
+            operator = arrivals.get(0).operator;
+        }
+        errorMessage = null;
+        state = arrivals.isEmpty() ? State.EMPTY : State.READY;
+    }
 }

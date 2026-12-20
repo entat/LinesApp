@@ -1,0 +1,73 @@
+# Lines
+
+A personal station board for Israeli public transport. Add a "sign" with a
+line number and a stop number (the public stop code printed on the stop
+sign), and the app shows the next departures for that line at that stop —
+styled like a station sign, with three themes (Default / Orange / LCD).
+
+- Tap a sign to refresh it now; signs also refresh automatically every
+  30 seconds while the screen is open.
+- Long-press a sign to remove it.
+- The last known departures are cached, so signs show times immediately
+  on launch while fresh data loads.
+- **Demo data** (drawer menu) switches to built-in sample data, for
+  showing the app offline or on Shabbat.
+
+## Data sources
+
+The UI depends only on the `ArrivalsProvider` interface. The default
+`CompositeArrivalsProvider` chains two free, key-less sources:
+
+1. **[curlbus](https://curlbus.app)** — real-time arrivals by stop code
+   (`GET https://curlbus.app/<stop_code>` with `Accept: application/json`).
+   curlbus is a third-party service run by a single developer that
+   republishes the Ministry of Transport SIRI feed. It has **no SLA and
+   no official terms of use**, so it is suitable for a personal/course
+   project, not a commercial product.
+2. **[Open Bus Stride API](https://open-bus-stride-api.hasadna.org.il/docs)**
+   (Public Knowledge Workshop / Hasadna) — planned GTFS timetable arrivals,
+   used as a fallback when live data is unavailable or empty. These times
+   are always labelled **"According to timetable"** in the UI and are never
+   presented as real-time.
+
+Adding a sign validates that the stop exists and that the line actually
+stops there (checked against the timetable over the coming week, so it
+works at night and on Shabbat too).
+
+No API keys are used or stored anywhere in the app.
+
+## Architecture
+
+```
+MainActivity ── ArrivalsProvider ──┬─ CompositeArrivalsProvider
+                                   │    ├─ CurlbusProvider   (live)
+                                   │    └─ OpenBusProvider   (planned fallback)
+                                   └─ MockProvider           (demo data)
+SignData: line + stopCode + cached List<Arrival> + last-updated time
+SignAdapter: renders loading / error (tap to retry) / empty / ready states
+```
+
+Signs saved by older versions (line + station + hard-coded rows) are
+migrated automatically on first launch; existing signs are kept.
+
+## Future: official SIRI
+
+Official Ministry of Transport SIRI-SM access requires registration and a
+static IP allow-list, so it cannot be called directly from the app. The
+intended upgrade path is a small proxy server that holds the RequestorRef,
+queries SIRI-SM, caches per stop for 15–30 seconds, and serves simple JSON.
+That becomes one more `ArrivalsProvider` implementation at the front of the
+composite chain — no UI changes. A RequestorRef must never ship inside the
+APK, where anyone could extract it.
+
+## Building
+
+Android Studio, or:
+
+```bash
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
+
+Unit tests cover parsing of saved real curlbus / Open Bus responses
+(`app/src/test/resources/`).

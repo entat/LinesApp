@@ -168,6 +168,21 @@
         app:layout_constraintTop_toBottomOf="@+id/row4"
         app:layout_constraintVertical_weight="1" />
 
+    <TextView
+        android:id="@+id/status"
+        android:layout_width="0dp"
+        android:layout_height="28dp"
+        android:background="@drawable/row_with_line"
+        android:gravity="center_vertical|start"
+        android:paddingStart="15dp"
+        android:paddingEnd="15dp"
+        android:textSize="13sp"
+        android:textColor="?attr/signCardText"
+        android:fontFamily="?attr/signFontFamily"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
