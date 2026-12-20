@@ -9,6 +9,8 @@ public class Arrival {
     public long etaEpochMillis;
     /** True for a real-time prediction, false for a planned timetable time. */
     public boolean live;
+    /** True when the live feed marks this trip as cancelled. */
+    public boolean cancelled;
 
     public Arrival() {
     }

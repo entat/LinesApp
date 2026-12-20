@@ -13,7 +13,7 @@ public class MockProvider implements ArrivalsProvider {
     public ProviderResult fetch(String stopCode, String lineNumber) {
         ProviderResult result = new ProviderResult();
         result.source = "Demo data";
-        result.scheduledOnly = false;
+        result.scheduledOnly = true;
         result.stopName = "תחנת הדגמה";
         long now = System.currentTimeMillis();
         int[] minutes = {3, 11, 19, 32, 47};
@@ -21,7 +21,7 @@ public class MockProvider implements ArrivalsProvider {
         for (int m : minutes) {
             result.arrivals.add(new Arrival(
                     lineNumber, "מסוף מרכזי", "מפעיל לדוגמה",
-                    now + m * 60_000L, true));
+                    now + m * 60_000L, false));
         }
         return result;
     }

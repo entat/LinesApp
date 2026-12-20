@@ -122,7 +122,6 @@
             android:autoSizeMinTextSize="15sp"
             android:autoSizeMaxTextSize="24sp"
             android:autoSizeStepGranularity="1sp"
-            android:letterSpacing="0.02"
             android:includeFontPadding="false"
             android:textColor="?attr/signCardTextLine"
             android:fontFamily="?attr/signFontFamily" />
@@ -178,7 +177,6 @@
             android:autoSizeMinTextSize="15sp"
             android:autoSizeMaxTextSize="24sp"
             android:autoSizeStepGranularity="1sp"
-            android:letterSpacing="0.02"
             android:includeFontPadding="false"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
@@ -234,7 +232,6 @@
             android:autoSizeMinTextSize="15sp"
             android:autoSizeMaxTextSize="24sp"
             android:autoSizeStepGranularity="1sp"
-            android:letterSpacing="0.02"
             android:includeFontPadding="false"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
@@ -290,7 +287,6 @@
             android:autoSizeMinTextSize="15sp"
             android:autoSizeMaxTextSize="24sp"
             android:autoSizeStepGranularity="1sp"
-            android:letterSpacing="0.02"
             android:includeFontPadding="false"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
@@ -346,7 +342,6 @@
             android:autoSizeMinTextSize="15sp"
             android:autoSizeMaxTextSize="24sp"
             android:autoSizeStepGranularity="1sp"
-            android:letterSpacing="0.02"
             android:includeFontPadding="false"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />

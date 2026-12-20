@@ -74,7 +74,15 @@ Unit tests cover parsing of saved real curlbus / Open Bus responses
 
 ## Credits
 
-Hebrew text on the sign is set in **Karantina Bold** by Rony Koch,
-embedded Base64-encoded as `assets/karantina_bold.ttf.b64` and decoded on first use. Karantina is available from
-[Google Fonts](https://fonts.google.com/specimen/Karantina) under the
-SIL Open Font License 1.1.
+Hebrew text on the sign uses a display font matching the theme, embedded
+Base64-encoded in `assets/` (subset to Latin + Hebrew) and decoded on
+first use:
+
+- Default theme: **Karantina Bold** by Rony Koch, from
+  [Google Fonts](https://fonts.google.com/specimen/Karantina).
+- Orange dot-matrix theme: **DotMatrix Sans Bold** by Stefan Schmidt,
+  from [github.com/Gissio/font_DotMatrix](https://github.com/Gissio/font_DotMatrix).
+- LCD theme: **Handjet Black**, from
+  [Google Fonts](https://fonts.google.com/specimen/Handjet).
+
+All three are under the SIL Open Font License 1.1.

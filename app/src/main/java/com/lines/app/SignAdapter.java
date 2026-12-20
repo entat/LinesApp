@@ -1,11 +1,13 @@
 package com.lines.app;
 
 import android.content.Context;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.TypefaceSpan;
 import android.view.LayoutInflater;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -21,8 +23,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder> {
 
@@ -38,7 +42,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("HH:mm", Locale.US);
 
-    private static Typeface hebrewTypeface;
+    private static final Map<String, Typeface> hebrewTypefaces = new HashMap<>();
 
     private final OnSignLongClickListener longClickListener;
     private final OnSignClickListener clickListener;
@@ -73,15 +77,36 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         holder.blueSquare.setText(withHebrewFont(sign.lineNumber, hebrewTypeface(holder.itemView.getContext())));
         holder.topWhite.setText(withHebrewFont(headerText(sign), hebrewTypeface(holder.itemView.getContext())));
 
+        int normalColor = themeColor(holder.itemView.getContext(), R.attr.signCardText);
+        int liveColor = themeColor(holder.itemView.getContext(), R.attr.signCardTextLine);
         for (int i = 0; i < holder.mainRows.length; i++) {
             if (sign.arrivals != null && i < sign.arrivals.size()) {
                 Arrival arrival = sign.arrivals.get(i);
+                boolean live = isLiveFresh(sign, arrival, now);
+                // Green/accent only for a fresh live prediction; timetable,
+                // demo and stale cached rows use the normal text color.
+                // Cancelled trips are red with a struck-through time.
+                int rowColor = arrival.cancelled
+                        ? cancelledColor(holder.itemView.getContext())
+                        : live ? liveColor : normalColor;
+                holder.mainRows[i].setTextColor(rowColor);
+                holder.subRows[i].setTextColor(rowColor);
+                int paintFlags = holder.mainRows[i].getPaintFlags();
+                holder.mainRows[i].setPaintFlags(arrival.cancelled
+                        ? paintFlags | Paint.STRIKE_THRU_TEXT_FLAG
+                        : paintFlags & ~Paint.STRIKE_THRU_TEXT_FLAG);
                 holder.mainRows[i].setText(arrivalMainText(arrival, now));
-                holder.subRows[i].setText(withHebrewFont(arrivalSubText(arrival), hebrewTypeface(holder.itemView.getContext())));
+                holder.subRows[i].setText(withHebrewFont(
+                        arrivalSubText(arrival, live, sign.demo),
+                        hebrewTypeface(holder.itemView.getContext())));
             } else if (i == 0 && (sign.arrivals == null || sign.arrivals.isEmpty())) {
+                holder.mainRows[i].setTextColor(normalColor);
+                holder.subRows[i].setTextColor(normalColor);
                 holder.mainRows[i].setText(emptyText(sign));
                 holder.subRows[i].setText("");
             } else {
+                holder.mainRows[i].setPaintFlags(holder.mainRows[i].getPaintFlags()
+                        & ~Paint.STRIKE_THRU_TEXT_FLAG);
                 holder.mainRows[i].setText("");
                 holder.subRows[i].setText("");
             }
@@ -123,16 +148,16 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 Instant.ofEpochMilli(arrival.etaEpochMillis).atZone(ISRAEL));
         long minutes = Math.round((arrival.etaEpochMillis - now) / 60_000.0);
         if (minutes <= 0) {
-            return time + "  ·  now";
+            return time + " · now";
         }
-        return time + "  ·  in " + minutes + " min";
+        return time + " · in " + minutes + " min";
     }
 
     /**
      * Secondary line of a sign row, smaller: destination, operator and
      * whether the time is live or from the timetable.
      */
-    static String arrivalSubText(Arrival arrival) {
+    static String arrivalSubText(Arrival arrival, boolean live, boolean demo) {
         StringBuilder sb = new StringBuilder();
         String destination = Arrival.cleanDestination(arrival.destination);
         if (destination != null) {
@@ -141,14 +166,15 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         if (arrival.operator != null && !arrival.operator.trim().isEmpty()
                 && !arrival.operator.trim().equals("-")) {
             if (sb.length() > 0) {
-                sb.append("  ·  ");
+                sb.append(" · ");
             }
             sb.append(arrival.operator.trim());
         }
         if (sb.length() > 0) {
-            sb.append("  ·  ");
+            sb.append(" · ");
         }
-        sb.append(arrival.live ? "live" : "timetable");
+        sb.append(arrival.cancelled ? "\u05d1\u05d5\u05d8\u05dc\u05d4"
+                : demo ? "demo" : live ? "live" : "timetable");
         return sb.toString();
     }
 
@@ -169,18 +195,18 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         switch (sign.state) {
             case LOADING:
                 return sign.lastUpdatedEpochMillis > 0
-                        ? "Updating…  ·  " + freshness(sign, now)
+                        ? "Updating… · " + freshness(sign, now)
                         : "Updating…";
             case ERROR:
                 return "Tap sign to retry"
                         + (sign.lastUpdatedEpochMillis > 0
-                        ? "  ·  last " + freshness(sign, now) : "");
+                        ? " · last " + freshness(sign, now) : "");
             case EMPTY:
             case READY:
             default:
                 StringBuilder sb = new StringBuilder();
                 if (sign.scheduledOnly) {
-                    sb.append("According to timetable  ·  ");
+                    sb.append("According to timetable · ");
                 }
                 sb.append(freshness(sign, now));
                 return sb.toString();
@@ -188,35 +214,93 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     }
 
     /**
-     * Karantina Bold, embedded for Hebrew (see README credits). The font is
-     * stored Base64-encoded in assets (karantina_bold.ttf.b64) and decoded
-     * to the cache dir on first use; SHA-256 of the decoded TTF is
-     * b4dffccbbbd094e6bb1d3c5b116eee48b54bc4c6f4b308e2df706149d1255c11.
+     * A live prediction only counts as live while it is fresh. Cached rows
+     * from an old fetch (or demo data, which is never live) must not be
+     * shown in the live accent color.
+     */
+    static boolean isLiveFresh(SignData sign, Arrival arrival, long now) {
+        return arrival.live && !arrival.cancelled && !sign.demo
+                && sign.lastUpdatedEpochMillis > 0
+                && now - sign.lastUpdatedEpochMillis < 3 * 60_000L;
+    }
+
+    private static int themeColor(Context context, int attr) {
+        TypedValue value = new TypedValue();
+        context.getTheme().resolveAttribute(attr, value, true);
+        return value.data;
+    }
+
+    private static int cancelledColor(Context context) {
+        TypedValue value = new TypedValue();
+        if (context.getTheme().resolveAttribute(R.attr.signFontFamily, value, true)
+                && value.resourceId == R.font.orange) {
+            return 0xFFFF5252; // bright red, readable on the black theme
+        }
+        return 0xFFD10000;
+    }
+
+    /**
+     * Hebrew display font matching the active sign theme: Karantina Bold
+     * for the default yellow sign, DotMatrix Sans Bold for the orange
+     * dot-matrix theme, Handjet Black for the LCD theme (see README
+     * credits). Fonts are stored Base64-encoded in assets and decoded to
+     * the cache dir on first use, subset to Latin + Hebrew.
      */
     static synchronized Typeface hebrewTypeface(Context context) {
-        if (hebrewTypeface == null) {
-            try {
-                File fontFile = new File(context.getCacheDir(), "karantina_bold.ttf");
-                if (!fontFile.exists() || fontFile.length() != 47652) {
-                    ByteArrayOutputStream encoded = new ByteArrayOutputStream();
-                    try (InputStream in = context.getAssets().open("karantina_bold.ttf.b64")) {
-                        byte[] buffer = new byte[8192];
-                        int read;
-                        while ((read = in.read(buffer)) != -1) {
-                            encoded.write(buffer, 0, read);
-                        }
-                    }
-                    try (FileOutputStream out = new FileOutputStream(fontFile)) {
-                        out.write(Base64.getMimeDecoder().decode(encoded.toByteArray()));
+        String asset = hebrewFontAsset(context);
+        Typeface cached = hebrewTypefaces.get(asset);
+        if (cached != null) {
+            return cached;
+        }
+        Typeface typeface;
+        try {
+            String fileName = asset.replace(".b64", "");
+            File fontFile = new File(context.getCacheDir(), fileName);
+            long expected = expectedFontSize(asset);
+            if (!fontFile.exists() || fontFile.length() != expected) {
+                ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+                try (InputStream in = context.getAssets().open(asset)) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        encoded.write(buffer, 0, read);
                     }
                 }
-                hebrewTypeface = Typeface.createFromFile(fontFile);
-            } catch (Exception e) {
-                // Never leave Hebrew invisible: fall back to a system font.
-                hebrewTypeface = Typeface.create("sans-serif", Typeface.BOLD);
+                try (FileOutputStream out = new FileOutputStream(fontFile)) {
+                    out.write(Base64.getMimeDecoder().decode(encoded.toByteArray()));
+                }
+            }
+            typeface = Typeface.createFromFile(fontFile);
+        } catch (Exception e) {
+            // Never leave Hebrew invisible: fall back to a system font.
+            typeface = Typeface.create("sans-serif", Typeface.BOLD);
+        }
+        hebrewTypefaces.put(asset, typeface);
+        return typeface;
+    }
+
+    private static String hebrewFontAsset(Context context) {
+        TypedValue value = new TypedValue();
+        if (context.getTheme().resolveAttribute(R.attr.signFontFamily, value, true)) {
+            if (value.resourceId == R.font.orange) {
+                return "dotmatrix_bold.ttf.b64";
+            }
+            if (value.resourceId == R.font.lcd) {
+                return "handjet_black.ttf.b64";
             }
         }
-        return hebrewTypeface;
+        return "karantina_bold.ttf.b64";
+    }
+
+    private static long expectedFontSize(String asset) {
+        switch (asset) {
+            case "dotmatrix_bold.ttf.b64":
+                return 40020;
+            case "handjet_black.ttf.b64":
+                return 29344;
+            default:
+                return 47652;
+        }
     }
 
     /**

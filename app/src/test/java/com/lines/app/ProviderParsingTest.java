@@ -51,6 +51,20 @@ public class ProviderParsingTest {
         }
     }
 
+@Test
+    public void curlbus_parsesCancelledStatus() throws Exception {
+        String json = "{\"errors\": null, \"visits\": {\"9895\": ["
+                + "{\"line_name\": \"39\", \"eta\": \"2026-12-20 16:22:00+02:00\","
+                + " \"status\": \"cancelled\"},"
+                + "{\"line_name\": \"39\", \"eta\": \"2026-12-20 16:42:00+02:00\","
+                + " \"status\": null}]},"
+                + " \"stop_info\": {\"name\": {\"HE\": \"test\"}}}";
+        ProviderResult result = CurlbusProvider.parse(json, "9895", "39");
+        assertEquals(2, result.arrivals.size());
+        assertTrue(result.arrivals.get(0).cancelled);
+        assertFalse(result.arrivals.get(1).cancelled);
+    }
+
     @Test
     public void curlbus_filtersOtherLines() throws Exception {
         ProviderResult result = CurlbusProvider.parse(

@@ -32,6 +32,8 @@ public class SignData {
 
     // Transient UI state, not persisted.
     public transient State state = State.LOADING;
+    /** True while showing built-in demo data; never shown as live. */
+    public transient boolean demo;
     public transient String errorMessage;
 
     public SignData() {
@@ -54,6 +56,7 @@ public class SignData {
         arrivals = result.arrivals != null ? result.arrivals : new ArrayList<>();
         lastUpdatedEpochMillis = result.fetchedAtEpochMillis;
         scheduledOnly = result.scheduledOnly;
+        demo = "Demo data".equals(result.source);
         if (!arrivals.isEmpty()) {
             destination = arrivals.get(0).destination;
             operator = arrivals.get(0).operator;

@@ -101,7 +101,15 @@ public class CurlbusProvider implements ArrivalsProvider {
                         }
                     }
                 }
-                arrivals.add(new Arrival(line, destination, operator, eta, true));
+                Arrival arrival = new Arrival(line, destination, operator, eta, true);
+                // SIRI ArrivalStatus, republished by curlbus as "status":
+                // OnTime / early / delayed / cancelled / arrived / noReport
+                // (often null for buses, mainly set by Israel Railways).
+                String status = asString(visit.get("status"));
+                arrival.cancelled = status != null
+                        && (status.equalsIgnoreCase("cancelled")
+                        || status.equalsIgnoreCase("canceled"));
+                arrivals.add(arrival);
             }
         }
         arrivals.sort(Comparator.comparingLong(a -> a.etaEpochMillis));
