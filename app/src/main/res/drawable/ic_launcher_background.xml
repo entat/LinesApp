@@ -5,31 +5,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 2000s glossy blue gradient -->
+    <!-- deep blue behind the glossy sign tile -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:startX="0"
                 android:startY="0"
-                android:endX="108"
+                android:endX="0"
                 android:endY="108"
                 android:type="linear">
-                <item android:offset="0" android:color="#29B6F6" />
-                <item android:offset="0.55" android:color="#1565C0" />
-                <item android:offset="1" android:color="#0D2A6B" />
+                <item android:offset="0" android:color="#12489E" />
+                <item android:offset="1" android:color="#0A3577" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- orange swoosh along the bottom, very 2004 -->
-    <path
-        android:fillColor="#FF8F00"
-        android:pathData="M0,88 C30,76 62,78 108,66 L108,108 L0,108 Z" />
-    <path
-        android:fillColor="#FFC107"
-        android:pathData="M0,94 C34,83 66,84 108,73 L108,108 L0,108 Z" />
-    <!-- glossy shine across the top half -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.28"
-        android:pathData="M0,0h108v34 C74,48 34,48 0,34 Z" />
 </vector>
