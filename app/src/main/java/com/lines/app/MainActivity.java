@@ -17,10 +17,8 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.os.LocaleListCompat;
@@ -353,18 +351,14 @@ public class MainActivity extends AppCompatActivity {
                 if (isFinishing() || isDestroyed()) {
                     return;
                 }
-                new AlertDialog.Builder(this)
-                        .setTitle(R.string.update_title)
-                        .setMessage(getString(R.string.update_message,
-                                update.version))
-                        .setPositiveButton(R.string.update_download,
-                                (dialog, which) -> startActivity(
-                                        new android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                android.net.Uri.parse(
-                                                        update.downloadUrl))))
-                        .setNegativeButton(R.string.update_later, null)
-                        .show();
+                SignDialog.showMessage(this,
+                        getString(R.string.update_title),
+                        getString(R.string.update_message, update.version),
+                        getString(R.string.update_download),
+                        () -> startActivity(new android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(update.downloadUrl))),
+                        getString(R.string.update_later));
             });
         });
     }
@@ -400,22 +394,20 @@ public class MainActivity extends AppCompatActivity {
             actions.add(() -> moveSign(position, 1));
         }
         labels.add(getString(R.string.remove_sign_title));
-        actions.add(() -> new AlertDialog.Builder(this)
-                .setTitle(R.string.remove_sign_title)
-                .setMessage(R.string.remove_sign_message)
-                .setPositiveButton(R.string.remove, (dialog, which) -> {
+        actions.add(() -> SignDialog.showMessage(this,
+                getString(R.string.remove_sign_title),
+                getString(R.string.remove_sign_message),
+                getString(R.string.remove),
+                () -> {
                     signDataList.remove(position);
                     saveData();
                     adapter.notifyDataSetChanged();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show());
-        new AlertDialog.Builder(this)
-                .setTitle(signTitle(sign))
-                .setItems(labels.toArray(new String[0]),
-                        (dialog, which) -> actions.get(which).run())
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+                },
+                getString(R.string.cancel)));
+        SignDialog.showItems(this, signTitle(sign), null,
+                labels.toArray(new String[0]), labels.size() - 1,
+                which -> actions.get(which).run(),
+                getString(R.string.cancel), null);
     }
 
     /** Moves one sign up or down and saves the new order. */
@@ -633,10 +625,10 @@ public class MainActivity extends AppCompatActivity {
         }
         boolean[] answered = {false};
         directionDialogShowing = true;
-        new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.direction_title, line))
-                .setMessage(R.string.direction_message)
-                .setItems(options, (dialog, which) -> {
+        SignDialog.showItems(this,
+                getString(R.string.direction_title, line),
+                getString(R.string.direction_message), options, -1,
+                which -> {
                     answered[0] = true;
                     sign.chooseDirection(line,
                             which == 0 ? null : destinations.get(which - 1));
@@ -646,9 +638,9 @@ public class MainActivity extends AppCompatActivity {
                     saveData();
                     adapter.notifyDataSetChanged();
                     refreshSign(sign);
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .setOnDismissListener(dialog -> {
+                },
+                getString(R.string.cancel),
+                () -> {
                     directionDialogShowing = false;
                     if (!answered[0]) {
                         // Dismissed: all directions, and do not ask again.
@@ -656,8 +648,7 @@ public class MainActivity extends AppCompatActivity {
                         saveData();
                     }
                     maybePromptDirections(sign, force);
-                })
-                .show();
+                });
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -719,12 +710,18 @@ public class MainActivity extends AppCompatActivity {
         return ProviderResult.merge(results);
     }
 
+    /** Inline error inside the add-sign dialog, in sign style. */
+    private void showDialogError(TextView statusView, int messageRes) {
+        statusView.setText(messageRes);
+        statusView.setTextColor(android.graphics.Color.rgb(209, 0, 0));
+        statusView.setVisibility(View.VISIBLE);
+        SignAdapter.applySignFonts(statusView);
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     private void showAddSignDialog() {
+        android.app.Dialog[] dialogHolder = new android.app.Dialog[1];
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_add_sign, null);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setView(dialogView)
-                .create();
 
         // One uniform font for the whole dialog: the theme's Hebrew
         // display font (it also carries Latin and digits). Mixing the
@@ -820,13 +817,11 @@ public class MainActivity extends AppCompatActivity {
                     etLineNumber.getText().toString());
             String station = etStationNumber.getText().toString().trim();
             if (lines.isEmpty() || station.isEmpty()) {
-                Toast.makeText(this, R.string.enter_line_and_station,
-                        Toast.LENGTH_SHORT).show();
+                showDialogError(tvStatus, R.string.enter_line_and_station);
                 return;
             }
             if (!StopSearch.isNumeric(station)) {
-                Toast.makeText(this, R.string.choose_station_from_list,
-                        Toast.LENGTH_SHORT).show();
+                showDialogError(tvStatus, R.string.choose_station_from_list);
                 return;
             }
             // Non-blocking: close the dialog at once and let the new
@@ -839,11 +834,12 @@ public class MainActivity extends AppCompatActivity {
             preloadLastBus(newSign);
             saveData();
             adapter.notifyDataSetChanged();
-            dialog.dismiss();
+            dialogHolder[0].dismiss();
             validateAndRefresh(newSign);
         });
 
-        dialog.show();
+        // Sign frame around the form, like every other dialog.
+        dialogHolder[0] = SignDialog.wrap(this, dialogView);
     }
 
     private void searchStops(String query, int generation, int[] searchGeneration,
@@ -980,7 +976,8 @@ public class MainActivity extends AppCompatActivity {
                     sign.state = SignData.State.ERROR;
                     sign.errorMessage = message;
                     adapter.notifyDataSetChanged();
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    SignDialog.showMessage(this, null, message,
+                            getString(android.R.string.ok), null, null);
                 });
             }
         });
