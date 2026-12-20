@@ -57,25 +57,31 @@ public class OpenBusProvider implements ArrivalsProvider {
             throws ProviderException {
         ZonedDateTime startOfToday = ZonedDateTime.now(ISRAEL)
                 .toLocalDate().atStartOfDay(ISRAEL);
-        String url = BASE_URL + "/gtfs_ride_stops/list"
-                + "?gtfs_stop__code=" + encode(stopCode.trim())
-                + "&gtfs_route__route_short_name=" + encode(lineNumber.trim())
-                + "&arrival_time_from=" + encode(startOfToday.toOffsetDateTime().toString())
-                + "&arrival_time_to=" + encode(startOfToday.plusDays(2)
-                        .toOffsetDateTime().toString())
-                + "&limit=500&order_by=" + encode("arrival_time asc");
-        // The timetable service is slow (often 7-10s for a full day,
-        // more on mobile data), so this lookup gets a long read
-        // timeout and one retry instead of failing at 15s.
-        String json;
-        try {
-            json = HttpJsonClient.get(url, 45_000);
-        } catch (ProviderException first) {
-            json = HttpJsonClient.get(url, 45_000);
+        // Narrow descending queries: only the tail of each day is
+        // needed for the last departure, and the service answers
+        // these much faster than a full two-day ascending scan.
+        // 100 rows covers every direction's last departures even
+        // on frequent lines. The caller also prefetches and caches.
+        List<Arrival> all = new ArrayList<>();
+        for (int day = 0; day < 2; day++) {
+            ZonedDateTime from = startOfToday.plusDays(day);
+            String url = BASE_URL + "/gtfs_ride_stops/list"
+                    + "?gtfs_stop__code=" + encode(stopCode.trim())
+                    + "&gtfs_route__route_short_name=" + encode(lineNumber.trim())
+                    + "&arrival_time_from=" + encode(from.toOffsetDateTime().toString())
+                    + "&arrival_time_to=" + encode(from.plusDays(1)
+                            .toOffsetDateTime().toString())
+                    + "&limit=100&order_by=" + encode("arrival_time desc");
+            String json;
+            try {
+                json = HttpJsonClient.get(url, 45_000);
+            } catch (ProviderException first) {
+                json = HttpJsonClient.get(url, 45_000);
+            }
+            all.addAll(parse(json, lineNumber.trim(),
+                    startOfToday.toInstant().toEpochMilli(), true).arrivals);
         }
-        // now = start of today, so nothing from today counts as past.
-        return parse(json, lineNumber.trim(),
-                startOfToday.toInstant().toEpochMilli(), true).arrivals;
+        return all;
     }
 
     /** Parses a gtfs_ride_stops response. Visible for tests. */

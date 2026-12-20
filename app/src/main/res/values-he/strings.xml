@@ -52,4 +52,5 @@
     <string name="last_bus_none_today">קו %1$s: אין נסיעות מתוכננות היום.</string>
     <string name="close">סגירה</string>
     <string name="last_bus_chip">🌙 האחרון היום</string>
+    <string name="refresh_all">רענון כל השלטים</string>
 </resources>

@@ -48,6 +48,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.Set;
 
 public class MainActivity extends AppCompatActivity {
     private static final String PREFS_NAME = "AppPrefs";
@@ -64,16 +67,33 @@ public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final CompositeArrivalsProvider liveProvider = new CompositeArrivalsProvider();
     private volatile List<StopSearch.Stop> cachedStops;
+    // Last-bus results prefetched in the background and cached for
+    // the day, so tapping the chip shows them at once instead of
+    // waiting on the slow timetable service.
+    private final ConcurrentHashMap<String, String> lastBusCache =
+            new ConcurrentHashMap<>();
+    private final Set<String> lastBusLoading =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private TextView clockView;
     private final Runnable clockRunnable = new Runnable() {
         @Override
         public void run() {
+            java.time.ZonedDateTime now = java.time.ZonedDateTime.now(
+                    java.time.ZoneId.of("Asia/Jerusalem"));
+            String time = String.format(Locale.US, "%02d:%02d",
+                    now.getHour(), now.getMinute());
             if (clockView != null) {
-                java.time.LocalTime t = java.time.LocalTime.now(
-                        java.time.ZoneId.of("Asia/Jerusalem"));
-                clockView.setText(String.format(Locale.US, "%02d:%02d",
-                        t.getHour(), t.getMinute()));
+                clockView.setText(time);
+            }
+            TextView headerClock = findViewById(R.id.headerClock);
+            if (headerClock != null) {
+                headerClock.setText(time);
+                Locale locale = isHebrew(MainActivity.this)
+                        ? new Locale("he") : Locale.ENGLISH;
+                ((TextView) findViewById(R.id.headerDate)).setText(
+                        now.format(java.time.format.DateTimeFormatter
+                                .ofPattern("EEEE d.M", locale)));
             }
             handler.postDelayed(this, 10_000);
         }
@@ -138,12 +158,24 @@ public class MainActivity extends AppCompatActivity {
         DrawerLayout drawerLayout = findViewById(R.id.drawer_layout);
         // Dim the signs behind the small settings panel.
         drawerLayout.setScrimColor(0x66000000);
-        MaterialToolbar topAppBar = findViewById(R.id.topAppBar);
-
-        topAppBar.setNavigationOnClickListener(v -> drawerLayout.openDrawer(GravityCompat.END));
+        findViewById(R.id.menuButton).setOnClickListener(
+                v -> drawerLayout.openDrawer(GravityCompat.END));
+        findViewById(R.id.refreshAllButton).setOnClickListener(
+                v -> refreshAllSigns());
+        ((TextView) findViewById(R.id.headerAppName))
+                .setTypeface(SignAdapter.hebrewTypeface(this));
+        ((TextView) findViewById(R.id.headerDate))
+                .setTypeface(SignAdapter.hebrewTypeface(this));
         findViewById(R.id.close_panel).setOnClickListener(
                 v -> drawerLayout.closeDrawer(GravityCompat.END));
 
+        // Category headings in the Hebrew sign font too: the retro
+        // font has blank Hebrew glyphs, which hid the headings.
+        for (int headingId : new int[]{R.id.settings_title,
+                R.id.themes_heading, R.id.language_heading}) {
+            ((TextView) findViewById(headingId))
+                    .setTypeface(SignAdapter.hebrewTypeface(this));
+        }
         // Themes and language live directly in the panel; the
         // current choice is marked. Tapping outside closes it
         // (DrawerLayout scrim), as does the close button.
@@ -198,6 +230,9 @@ public class MainActivity extends AppCompatActivity {
         adapter.setOnLastBusClickListener(
                 position -> toggleLastBus(signDataList.get(position), position));
         recyclerView.setAdapter(adapter);
+        for (SignData sign : signDataList) {
+            preloadLastBus(sign);
+        }
 
         btnAdd.setOnClickListener(v -> showAddSignDialog());
         // Hebrew label in the theme's Hebrew sign font (the retro fonts
@@ -307,17 +342,50 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         sign.lastBusExpanded = true;
+        String cached = lastBusCache.get(lastBusKey(sign));
+        if (cached != null) {
+            sign.lastBusText = cached;
+            adapter.notifyItemChanged(position);
+            return;
+        }
         sign.lastBusText = getString(R.string.last_bus_loading);
         adapter.notifyItemChanged(position);
+        loadLastBus(sign, true);
+    }
+
+    private String lastBusKey(SignData sign) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(sign.stopCode).append('|')
+                .append(java.time.LocalDate.now(OpenBusProvider.ISRAEL))
+                .append('|').append(isHebrew(this) ? "he" : "en");
+        for (String line : sign.lines()) {
+            sb.append('|').append(line).append('=')
+                    .append(sign.chosenDirection(line));
+        }
+        return sb.toString();
+    }
+
+    /** Warms the last-bus cache in the background for one sign. */
+    private void preloadLastBus(SignData sign) {
+        if (!lastBusCache.containsKey(lastBusKey(sign))) {
+            loadLastBus(sign, false);
+        }
+    }
+
+    private void loadLastBus(SignData sign, boolean showWhenReady) {
+        String key = lastBusKey(sign);
+        if (!lastBusLoading.add(key)) {
+            return;
+        }
         executor.execute(() -> {
             String message;
+            boolean ok = false;
             try {
                 OpenBusProvider provider = new OpenBusProvider();
                 StringBuilder sb = new StringBuilder();
                 for (String line : sign.lines()) {
                     List<Arrival> all = provider.fetchTodayAndTomorrow(
                             sign.stopCode, line);
-                    // Respect a chosen direction, when there is one.
                     String chosen = sign.chosenDirection(line);
                     if (chosen != null) {
                         List<Arrival> filtered = new ArrayList<>();
@@ -338,19 +406,26 @@ public class MainActivity extends AppCompatActivity {
                     sb.append(lastBusText(line, last));
                 }
                 message = sb.toString();
+                ok = true;
             } catch (Exception e) {
                 message = getString(R.string.last_bus_error);
             }
-            String result = message;
-            runOnUiThread(() -> {
-                sign.lastBusText = result;
-                if (!isFinishing() && !isDestroyed()) {
-                    int current = signDataList.indexOf(sign);
-                    if (current >= 0) {
-                        adapter.notifyItemChanged(current);
+            lastBusLoading.remove(key);
+            if (ok) {
+                lastBusCache.put(key, message);
+            }
+            if (showWhenReady || sign.lastBusExpanded) {
+                String result = message;
+                runOnUiThread(() -> {
+                    sign.lastBusText = result;
+                    if (!isFinishing() && !isDestroyed()) {
+                        int current = signDataList.indexOf(sign);
+                        if (current >= 0) {
+                            adapter.notifyItemChanged(current);
+                        }
                     }
-                }
-            });
+                });
+            }
         });
     }
 
@@ -650,6 +725,7 @@ public class MainActivity extends AppCompatActivity {
             // to delete) instead of blocking the screen.
             SignData newSign = new SignData(lines, station);
             signDataList.add(newSign);
+            preloadLastBus(newSign);
             saveData();
             adapter.notifyDataSetChanged();
             dialog.dismiss();

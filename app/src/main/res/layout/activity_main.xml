@@ -14,15 +14,95 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/topAppBar"
+        <!-- Station-sign header: logo and app name at the start,
+             time and day in the middle, refresh-all and menu at
+             the end. Compact so the signs stay the focus. -->
+        <LinearLayout
+            android:id="@+id/signHeader"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="?attr/colorPrimary"
-            android:theme="@style/ThemeOverlay.MaterialComponents.Dark.ActionBar"
-            app:navigationIcon="@drawable/ic_app_logo"
-            app:navigationIconTint="@null"
-            app:title="" />
+            android:layout_height="68dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?attr/signCardFirst"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp">
+
+            <ImageView
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:src="@mipmap/ic_launcher_img"
+                android:contentDescription="@string/app_name" />
+
+            <TextView
+                android:id="@+id/headerAppName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/app_name"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:textColor="?attr/signCardText"
+                android:fontFamily="?attr/signFontFamily" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:gravity="center">
+
+                <TextView
+                    android:id="@+id/headerClock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:textSize="28sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/signCardTextLine"
+                    android:fontFamily="?attr/signFontFamily"
+                    android:text="--:--" />
+
+                <TextView
+                    android:id="@+id/headerDate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/signCardText"
+                    android:fontFamily="?attr/signFontFamily"
+                    android:text="" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/refreshAllButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:gravity="center"
+                android:background="@drawable/last_bus_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/refresh_all"
+                android:text="↻"
+                android:textSize="26sp"
+                android:textStyle="bold"
+                android:textColor="?attr/signCardTextSquare" />
+
+            <ImageView
+                android:id="@+id/menuButton"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:src="@drawable/ic_app_logo"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/settings" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:background="?attr/signCardText" />
 
         <androidx.core.widget.NestedScrollView
             android:id="@+id/main"
@@ -112,6 +192,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:id="@+id/settings_title"
                 android:text="@string/settings"
                 android:textSize="24sp"
                 android:textStyle="bold"
@@ -136,8 +217,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
+            android:id="@+id/themes_heading"
             android:text="@string/menu_themes"
-            android:textSize="15sp"
+            android:textSize="17sp"
             android:textStyle="bold"
             android:alpha="0.75"
             android:textColor="?attr/signCardText"
@@ -192,8 +274,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
+            android:id="@+id/language_heading"
             android:text="@string/menu_language"
-            android:textSize="15sp"
+            android:textSize="17sp"
             android:textStyle="bold"
             android:alpha="0.75"
             android:textColor="?attr/signCardText"
