@@ -93,8 +93,11 @@ public class OpenBusProvider implements ArrivalsProvider {
     }
 
     /**
-     * GTFS route_long_name looks like "Origin<->Destination-10".
+     * GTFS route_long_name looks like
+     * "Origin/Street-City<->Destination/Street-City-10".
      * Direction "1" travels towards the second part, otherwise the first.
+     * Only the terminal name before the "/" is kept: the full string is far
+     * too long for a sign row (e.g. "מסוף רכבת קיסריה פרדס חנה/הורדה-...").
      */
     static String destinationFromLongName(String longName, String direction) {
         if (longName == null) {
@@ -104,9 +107,15 @@ public class OpenBusProvider implements ArrivalsProvider {
         String dest = parts.length == 2
                 ? ("1".equals(direction) ? parts[1] : parts[0])
                 : longName;
-        // Strip a trailing "-<alternative>" suffix, e.g. ".../הורדה-10".
+        int slash = dest.indexOf('/');
+        if (slash >= 0) {
+            dest = dest.substring(0, slash);
+        }
+        // Strip a trailing "-<alternative>" suffix, e.g. "Destination-10".
         dest = dest.replaceFirst("-\\d+$", "").trim();
-        return dest.isEmpty() ? null : dest;
+        // GTFS sometimes carries "-" placeholders instead of a real name;
+        // treat them as missing so the UI omits the field entirely.
+        return dest.isEmpty() || dest.equals("-") ? null : dest;
     }
 
     @Override

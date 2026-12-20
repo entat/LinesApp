@@ -93,9 +93,9 @@ public class ProviderParsingTest {
         Arrival first = result.arrivals.get(0);
         assertFalse(first.live);
         assertEquals("קווים", first.operator);
-        // Direction 1 -> second part of the long name, alternative suffix stripped.
-        assertEquals("מסוף רכבת קיסריה פרדס חנה/הורדה-פרדס חנה כרכור",
-                first.destination);
+        // Direction 1 -> second part of the long name, shortened to the
+        // terminal name before the "/" so it fits a sign row.
+        assertEquals("מסוף רכבת קיסריה פרדס חנה", first.destination);
     }
 
     @Test
@@ -105,6 +105,19 @@ public class ProviderParsingTest {
         ProviderResult result = OpenBusProvider.parse(
                 fixture("openbus_ride_stops.json"), "80", now);
         assertEquals(1, result.arrivals.size());
+    }
+
+    @Test
+    public void destinationFromLongName_shortensAndDropsPlaceholders() {
+        assertEquals("מסוף רכבת קיסריה פרדס חנה",
+                OpenBusProvider.destinationFromLongName(
+                        "ת. רכבת בנימינה/הטחנה-בנימינה גבעת עדה"
+                                + "<->מסוף רכבת קיסריה פרדס חנה/הורדה-פרדס חנה כרכור-10",
+                        "1"));
+        assertEquals(null,
+                OpenBusProvider.destinationFromLongName("-<->-", "1"));
+        assertEquals(null,
+                OpenBusProvider.destinationFromLongName(null, "1"));
     }
 
     @Test

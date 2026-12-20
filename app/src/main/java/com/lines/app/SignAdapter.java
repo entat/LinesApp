@@ -1,5 +1,10 @@
 package com.lines.app;
 
+import android.graphics.Typeface;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -59,19 +64,19 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         long now = System.currentTimeMillis();
 
         holder.blueSquare.setText(sign.lineNumber);
-        holder.topWhite.setText(headerText(sign));
+        holder.topWhite.setText(withHebrewFallback(headerText(sign)));
 
         TextView[] rows = {holder.row1, holder.row2, holder.row3, holder.row4, holder.row5};
         for (int i = 0; i < rows.length; i++) {
             if (sign.arrivals != null && i < sign.arrivals.size()) {
-                rows[i].setText(arrivalText(sign.arrivals.get(i), now));
+                rows[i].setText(withHebrewFallback(arrivalText(sign.arrivals.get(i), now)));
             } else if (i == 0 && (sign.arrivals == null || sign.arrivals.isEmpty())) {
                 rows[i].setText(emptyText(sign));
             } else {
                 rows[i].setText("");
             }
         }
-        holder.status.setText(statusText(sign, now));
+        holder.status.setText(withHebrewFallback(statusText(sign, now)));
 
         holder.itemView.setOnLongClickListener(v -> {
             if (longClickListener != null) {
@@ -109,11 +114,9 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         } else if (minutes < 60) {
             sb.append("  ·  in ").append(minutes).append(" min");
         }
-        if (arrival.destination != null && !arrival.destination.isEmpty()) {
-            sb.append("  ·  ").append(arrival.destination);
-        }
-        if (!arrival.live) {
-            sb.append("  (timetable)");
+        if (arrival.destination != null && !arrival.destination.trim().isEmpty()
+                && !arrival.destination.trim().equals("-")) {
+            sb.append("  ·  ").append(arrival.destination.trim());
         }
         return sb.toString();
     }
@@ -145,12 +148,53 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             case READY:
             default:
                 StringBuilder sb = new StringBuilder();
+                String operator = operatorOf(sign);
+                if (operator != null) {
+                    sb.append(operator).append("  ·  ");
+                }
                 if (sign.scheduledOnly) {
                     sb.append("According to timetable  ·  ");
                 }
                 sb.append(freshness(sign, now));
                 return sb.toString();
         }
+    }
+
+    private static String operatorOf(SignData sign) {
+        if (sign.arrivals != null) {
+            for (Arrival arrival : sign.arrivals) {
+                if (arrival.operator != null && !arrival.operator.trim().isEmpty()
+                        && !arrival.operator.trim().equals("-")) {
+                    return arrival.operator.trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The retro sign fonts ship blank glyphs for Hebrew (present in the cmap
+     * but with no outlines), so Android font fallback never kicks in and
+     * Hebrew destinations/stop names render as empty space. Force Hebrew
+     * runs to the system sans-serif; Latin/digits keep the sign font.
+     */
+    static CharSequence withHebrewFallback(String text) {
+        SpannableString spanned = new SpannableString(text);
+        int start = -1;
+        for (int i = 0; i <= text.length(); i++) {
+            boolean hebrew = i < text.length()
+                    && text.charAt(i) >= '\u0590' && text.charAt(i) <= '\u05FF';
+            if (hebrew && start < 0) {
+                start = i;
+            } else if (!hebrew && start >= 0) {
+                spanned.setSpan(new TypefaceSpan("sans-serif"), start, i,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                spanned.setSpan(new StyleSpan(Typeface.BOLD), start, i,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                start = -1;
+            }
+        }
+        return spanned;
     }
 
     private static String freshness(SignData sign, long now) {
