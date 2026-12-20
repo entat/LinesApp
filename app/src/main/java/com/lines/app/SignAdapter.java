@@ -66,14 +66,17 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         holder.blueSquare.setText(sign.lineNumber);
         holder.topWhite.setText(withHebrewFallback(headerText(sign)));
 
-        TextView[] rows = {holder.row1, holder.row2, holder.row3, holder.row4, holder.row5};
-        for (int i = 0; i < rows.length; i++) {
+        for (int i = 0; i < holder.mainRows.length; i++) {
             if (sign.arrivals != null && i < sign.arrivals.size()) {
-                rows[i].setText(withHebrewFallback(arrivalText(sign.arrivals.get(i), now)));
+                Arrival arrival = sign.arrivals.get(i);
+                holder.mainRows[i].setText(arrivalMainText(arrival, now));
+                holder.subRows[i].setText(withHebrewFallback(arrivalSubText(arrival)));
             } else if (i == 0 && (sign.arrivals == null || sign.arrivals.isEmpty())) {
-                rows[i].setText(emptyText(sign));
+                holder.mainRows[i].setText(emptyText(sign));
+                holder.subRows[i].setText("");
             } else {
-                rows[i].setText("");
+                holder.mainRows[i].setText("");
+                holder.subRows[i].setText("");
             }
         }
         holder.status.setText(withHebrewFallback(statusText(sign, now)));
@@ -104,20 +107,41 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         return "no. " + sign.stopCode;
     }
 
-    private static String arrivalText(Arrival arrival, long now) {
+    /**
+     * Main line of a sign row: big time + countdown, digits/Latin only so it
+     * renders in the user's retro sign font.
+     */
+    static String arrivalMainText(Arrival arrival, long now) {
         String time = TIME_FORMAT.format(
                 Instant.ofEpochMilli(arrival.etaEpochMillis).atZone(ISRAEL));
         long minutes = Math.round((arrival.etaEpochMillis - now) / 60_000.0);
-        StringBuilder sb = new StringBuilder(time);
         if (minutes <= 0) {
-            sb.append("  ·  now");
-        } else if (minutes < 60) {
-            sb.append("  ·  in ").append(minutes).append(" min");
+            return time + "  ·  now";
         }
-        if (arrival.destination != null && !arrival.destination.trim().isEmpty()
-                && !arrival.destination.trim().equals("-")) {
-            sb.append("  ·  ").append(arrival.destination.trim());
+        return time + "  ·  in " + minutes + " min";
+    }
+
+    /**
+     * Secondary line of a sign row, smaller: destination, operator and
+     * whether the time is live or from the timetable.
+     */
+    static String arrivalSubText(Arrival arrival) {
+        StringBuilder sb = new StringBuilder();
+        String destination = Arrival.cleanDestination(arrival.destination);
+        if (destination != null) {
+            sb.append(destination);
         }
+        if (arrival.operator != null && !arrival.operator.trim().isEmpty()
+                && !arrival.operator.trim().equals("-")) {
+            if (sb.length() > 0) {
+                sb.append("  ·  ");
+            }
+            sb.append(arrival.operator.trim());
+        }
+        if (sb.length() > 0) {
+            sb.append("  ·  ");
+        }
+        sb.append(arrival.live ? "live" : "timetable");
         return sb.toString();
     }
 
@@ -148,28 +172,12 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             case READY:
             default:
                 StringBuilder sb = new StringBuilder();
-                String operator = operatorOf(sign);
-                if (operator != null) {
-                    sb.append(operator).append("  ·  ");
-                }
                 if (sign.scheduledOnly) {
                     sb.append("According to timetable  ·  ");
                 }
                 sb.append(freshness(sign, now));
                 return sb.toString();
         }
-    }
-
-    private static String operatorOf(SignData sign) {
-        if (sign.arrivals != null) {
-            for (Arrival arrival : sign.arrivals) {
-                if (arrival.operator != null && !arrival.operator.trim().isEmpty()
-                        && !arrival.operator.trim().equals("-")) {
-                    return arrival.operator.trim();
-                }
-            }
-        }
-        return null;
     }
 
     /**
@@ -214,18 +222,26 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     public static class SignViewHolder extends RecyclerView.ViewHolder {
         TextView blueSquare, topWhite;
-        TextView row1, row2, row3, row4, row5;
+        TextView[] mainRows;
+        TextView[] subRows;
         TextView status;
 
         public SignViewHolder(@NonNull View itemView) {
             super(itemView);
             blueSquare = itemView.findViewById(R.id.blueSquare);
             topWhite = itemView.findViewById(R.id.top_white);
-            row1 = itemView.findViewById(R.id.row1);
-            row2 = itemView.findViewById(R.id.row2);
-            row3 = itemView.findViewById(R.id.row3);
-            row4 = itemView.findViewById(R.id.row4);
-            row5 = itemView.findViewById(R.id.row5);
+            mainRows = new TextView[]{
+                    itemView.findViewById(R.id.row1Main),
+                    itemView.findViewById(R.id.row2Main),
+                    itemView.findViewById(R.id.row3Main),
+                    itemView.findViewById(R.id.row4Main),
+                    itemView.findViewById(R.id.row5Main)};
+            subRows = new TextView[]{
+                    itemView.findViewById(R.id.row1Sub),
+                    itemView.findViewById(R.id.row2Sub),
+                    itemView.findViewById(R.id.row3Sub),
+                    itemView.findViewById(R.id.row4Sub),
+                    itemView.findViewById(R.id.row5Sub)};
             status = itemView.findViewById(R.id.status);
         }
     }

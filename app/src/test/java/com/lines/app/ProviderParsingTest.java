@@ -121,6 +121,19 @@ public class ProviderParsingTest {
     }
 
     @Test
+    public void cleanDestination_shortensCachedDestinations() {
+        // Arrivals cached before destination shortening existed still carry
+        // the full "/street-city" suffix; display-time cleaning drops it.
+        assertEquals("מסוף רכבת קיסריה פרדס חנה",
+                Arrival.cleanDestination("מסוף רכבת קיסריה פרדס חנה/הורדה-פרדס חנה כרכור"));
+        assertEquals("מסוף רכבת קיסריה פרדס חנה",
+                Arrival.cleanDestination("מסוף רכבת קיסריה פרדס חנה"));
+        assertEquals(null, Arrival.cleanDestination("-"));
+        assertEquals(null, Arrival.cleanDestination(null));
+        assertEquals(null, Arrival.cleanDestination("  "));
+    }
+
+    @Test
     public void destinationFromLongName_bothDirections() {
         String longName = "Origin<->Destination-10";
         assertEquals("Destination",

@@ -21,4 +21,28 @@ public class Arrival {
         this.etaEpochMillis = etaEpochMillis;
         this.live = live;
     }
+
+    /**
+     * Shortens a destination for display, e.g.
+     * "מסוף רכבת קיסריה פרדס חנה/הורדה-פרדס חנה כרכור" ->
+     * "מסוף רכבת קיסריה פרדס חנה". Applied at display time (not only when
+     * parsing) so arrivals cached by older versions are shortened too.
+     */
+    static String cleanDestination(String destination) {
+        if (destination == null) {
+            return null;
+        }
+        String dest = destination.trim();
+        int arrow = dest.indexOf("<->");
+        if (arrow >= 0) {
+            dest = dest.substring(0, arrow).trim();
+        }
+        int slash = dest.indexOf('/');
+        if (slash >= 0) {
+            dest = dest.substring(0, slash).trim();
+        }
+        dest = dest.replaceFirst("-\\d+$", "").trim();
+        return dest.isEmpty() || dest.equals("-") ? null : dest;
+    }
+
 }
