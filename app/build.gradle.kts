@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "com.lines.app"
     compileSdk {
-        version = release(35)
+        version = release(36)
     }
 
     defaultConfig {
