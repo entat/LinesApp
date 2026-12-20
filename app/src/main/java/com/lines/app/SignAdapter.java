@@ -74,7 +74,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         SignData sign = signDataList.get(position);
         long now = System.currentTimeMillis();
 
-        holder.blueSquare.setText(withHebrewFont(sign.lineNumber, hebrewTypeface(holder.itemView.getContext())));
+        holder.blueSquare.setText(withHebrewFont(headerLines(sign), hebrewTypeface(holder.itemView.getContext())));
         holder.topWhite.setText(withHebrewFont(headerText(sign), hebrewTypeface(holder.itemView.getContext())));
 
         int normalColor = themeColor(holder.itemView.getContext(), R.attr.signCardText);
@@ -109,7 +109,9 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                         ? paintFlags | Paint.STRIKE_THRU_TEXT_FLAG
                         : paintFlags & ~Paint.STRIKE_THRU_TEXT_FLAG);
                 holder.subRows[i].setVisibility(View.VISIBLE);
-                holder.mainRows[i].setText(arrivalMainText(arrival, now));
+                holder.mainRows[i].setText(withHebrewFont(
+                        arrivalMainText(arrival, now),
+                        hebrewTypeface(holder.itemView.getContext())));
                 holder.subRows[i].setText(withHebrewFont(
                         arrivalSubText(arrival, live, sign.demo),
                         hebrewTypeface(holder.itemView.getContext())));
@@ -149,6 +151,11 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         });
     }
 
+    /** Blue square: one line, or all lines stacked when several. */
+    static String headerLines(SignData sign) {
+        return String.join("\n", sign.lines());
+    }
+
     private static String headerText(SignData sign) {
         if (sign.stopName != null && !sign.stopName.isEmpty()) {
             return sign.stopName + "\nno. " + sign.stopCode;
@@ -164,10 +171,11 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         String time = TIME_FORMAT.format(
                 Instant.ofEpochMilli(arrival.etaEpochMillis).atZone(ISRAEL));
         long minutes = Math.round((arrival.etaEpochMillis - now) / 60_000.0);
+        String line = arrival.lineNumber == null ? "" : arrival.lineNumber + " · ";
         if (minutes <= 0) {
-            return time + " · now";
+            return line + time + " · now";
         }
-        return time + " · in " + minutes + " min";
+        return line + time + " · in " + minutes + " min";
     }
 
     /**

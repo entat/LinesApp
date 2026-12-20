@@ -1,6 +1,7 @@
 package com.lines.app;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
@@ -18,7 +19,10 @@ public class SignData {
 
     public enum State {LOADING, READY, EMPTY, ERROR}
 
+    /** First line, kept for signs saved before multi-line support. */
     public String lineNumber;
+    /** All lines shown on this sign; null on old saved signs. */
+    public List<String> lineNumbers;
     /** Public stop code printed on the stop sign (not the internal GTFS stop_id). */
     public String stopCode;
     public String stopName;
@@ -41,7 +45,56 @@ public class SignData {
 
     public SignData(String lineNumber, String stopCode) {
         this.lineNumber = normalizeLineNumber(lineNumber);
+        this.lineNumbers = new ArrayList<>();
+        if (!this.lineNumber.isEmpty()) {
+            this.lineNumbers.add(this.lineNumber);
+        }
         this.stopCode = stopCode == null ? null : stopCode.trim();
+    }
+
+    public SignData(List<String> lineNumbers, String stopCode) {
+        this.lineNumbers = dedupeLines(lineNumbers);
+        this.lineNumber = this.lineNumbers.isEmpty() ? "" : this.lineNumbers.get(0);
+        this.stopCode = stopCode == null ? null : stopCode.trim();
+    }
+
+    /** Lines on this sign, migrating old single-line signs in place. */
+    public List<String> lines() {
+        List<String> lines = dedupeLines(lineNumbers);
+        if (lines.isEmpty() && lineNumber != null
+                && !normalizeLineNumber(lineNumber).isEmpty()) {
+            lines.add(normalizeLineNumber(lineNumber));
+        }
+        lineNumbers = lines;
+        lineNumber = lines.isEmpty() ? "" : lines.get(0);
+        return lines;
+    }
+
+    /** "39, 39א, 80" (also ; or + separated) -> [39, 39א, 80]. */
+    public static List<String> parseLinesInput(String input) {
+        List<String> lines = new ArrayList<>();
+        if (input != null) {
+            for (String part : input.split("[,;+]")) {
+                String line = normalizeLineNumber(part);
+                if (!line.isEmpty()) {
+                    lines.add(line);
+                }
+            }
+        }
+        return dedupeLines(lines);
+    }
+
+    static List<String> dedupeLines(List<String> lines) {
+        LinkedHashSet<String> unique = new LinkedHashSet<>();
+        if (lines != null) {
+            for (String line : lines) {
+                String normalized = normalizeLineNumber(line);
+                if (!normalized.isEmpty()) {
+                    unique.add(normalized);
+                }
+            }
+        }
+        return new ArrayList<>(unique);
     }
 
     /** "39 א" and " 39א " both become "39א", as providers name the line. */

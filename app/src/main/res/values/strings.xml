@@ -2,8 +2,9 @@
     <string name="app_name">Lines</string>
     <string name="plus_character">+</string>
     <string name="add_new_sign">Add New Sign</string>
-    <string name="line_number">Line Number</string>
+    <string name="line_number">קו או כמה קווים, למשל 39, 39א, 80</string>
     <string name="station_number">Station Number</string>
+    <string name="station_number_or_name">מספר או שם תחנה</string>
     <string name="add">Add</string>
     <string name="row_1">row 1</string>
     <string name="row_2">row 2</string>

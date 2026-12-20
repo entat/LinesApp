@@ -5,9 +5,17 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.graphics.Typeface;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ListView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
@@ -29,6 +37,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -48,6 +60,7 @@ public class MainActivity extends AppCompatActivity {
     private final CompositeArrivalsProvider liveProvider = new CompositeArrivalsProvider();
     private final MockProvider mockProvider = new MockProvider();
     private boolean demoData;
+    private volatile List<StopSearch.Stop> cachedStops;
 
     private final Runnable refreshRunnable = new Runnable() {
         @Override
@@ -166,7 +179,7 @@ public class MainActivity extends AppCompatActivity {
         ArrivalsProvider provider = provider();
         executor.execute(() -> {
             try {
-                ProviderResult result = provider.fetch(sign.stopCode, sign.lineNumber);
+                ProviderResult result = fetchAllLines(provider, sign);
                 runOnUiThread(() -> {
                     sign.applyResult(result);
                     saveData();
@@ -183,6 +196,29 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** Fetches every line on the sign and merges arrivals by time. */
+    private ProviderResult fetchAllLines(ArrivalsProvider provider, SignData sign)
+            throws ProviderException {
+        List<ProviderResult> results = new ArrayList<>();
+        ProviderException firstError = null;
+        for (String line : sign.lines()) {
+            try {
+                results.add(provider.fetch(sign.stopCode, line));
+            } catch (ProviderException e) {
+                if (e.invalidStop) {
+                    throw e;
+                }
+                if (firstError == null) {
+                    firstError = e;
+                }
+            }
+        }
+        if (results.isEmpty() && firstError != null) {
+            throw firstError;
+        }
+        return ProviderResult.merge(results);
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     private void showAddSignDialog() {
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_add_sign, null);
@@ -190,19 +226,111 @@ public class MainActivity extends AppCompatActivity {
                 .setView(dialogView)
                 .create();
 
+        // One uniform font for the whole dialog: the theme's Hebrew
+        // display font (it also carries Latin and digits). Mixing the
+        // retro sign font (blank Hebrew glyphs) with it made the dialog
+        // look broken and hid Hebrew while typing.
+        Typeface dialogFont = SignAdapter.hebrewTypeface(this);
+        TextView tvTitle = dialogView.findViewById(R.id.tvDialogTitle);
         EditText etLineNumber = dialogView.findViewById(R.id.etLineNumber);
-        // The retro sign font has blank Hebrew glyphs, so a line suffix
-        // like the alef in 39א would be invisible while typing. Use the
-        // embedded Hebrew font for this field (digits render fine in it).
-        etLineNumber.setTypeface(SignAdapter.hebrewTypeface(this));
         EditText etStationNumber = dialogView.findViewById(R.id.etStationNumber);
+        TextView tvStatus = dialogView.findViewById(R.id.tvStopSearchStatus);
+        ListView lvSuggestions = dialogView.findViewById(R.id.lvStopSuggestions);
         Button btnDialogAdd = dialogView.findViewById(R.id.btnDialogAdd);
+        for (TextView view : new TextView[]{tvTitle, etLineNumber,
+                etStationNumber, tvStatus, btnDialogAdd}) {
+            view.setTypeface(dialogFont);
+        }
+
+        List<StopSearch.Stop> suggestions = new ArrayList<>();
+        ArrayAdapter<StopSearch.Stop> suggestionsAdapter =
+                new ArrayAdapter<StopSearch.Stop>(this,
+                        android.R.layout.simple_list_item_1, suggestions) {
+                    @Override
+                    public View getView(int position, View convertView,
+                                        ViewGroup parent) {
+                        TextView row = (TextView) super.getView(
+                                position, convertView, parent);
+                        StopSearch.Stop stop = getItem(position);
+                        row.setTypeface(dialogFont);
+                        row.setTextSize(20);
+                        TypedValue value = new TypedValue();
+                        getTheme().resolveAttribute(
+                                R.attr.signCardText, value, true);
+                        row.setTextColor(value.data);
+                        row.setText(stop.name
+                                + (stop.city == null || stop.city.isEmpty()
+                                        ? "" : " · " + stop.city)
+                                + " · " + stop.code);
+                        return row;
+                    }
+                };
+        lvSuggestions.setAdapter(suggestionsAdapter);
+
+        // Generation counter: stale search results never overwrite newer ones.
+        int[] searchGeneration = {0};
+        boolean[] applyingSelection = {false};
+        Runnable[] pendingSearch = {null};
+
+        lvSuggestions.setOnItemClickListener((parent, view, position, id) -> {
+            StopSearch.Stop stop = suggestions.get(position);
+            applyingSelection[0] = true;
+            etStationNumber.setText(stop.code);
+            etStationNumber.setSelection(stop.code.length());
+            applyingSelection[0] = false;
+            lvSuggestions.setVisibility(View.GONE);
+            tvStatus.setText(stop.name
+                    + (stop.city == null || stop.city.isEmpty()
+                            ? "" : " · " + stop.city));
+            tvStatus.setVisibility(View.VISIBLE);
+        });
+
+        etStationNumber.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start,
+                                          int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start,
+                                      int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) {
+                if (applyingSelection[0]) {
+                    return;
+                }
+                String query = editable.toString().trim();
+                int generation = ++searchGeneration[0];
+                if (pendingSearch[0] != null) {
+                    handler.removeCallbacks(pendingSearch[0]);
+                }
+                // A plain number is a stop code typed directly: no search.
+                if (query.length() < 2 || StopSearch.isNumeric(query)) {
+                    lvSuggestions.setVisibility(View.GONE);
+                    tvStatus.setVisibility(View.GONE);
+                    return;
+                }
+                pendingSearch[0] = () -> searchStops(query, generation,
+                        searchGeneration, suggestions, suggestionsAdapter,
+                        lvSuggestions, tvStatus);
+                // Short debounce so typing does not fire a search per letter.
+                handler.postDelayed(pendingSearch[0], 350);
+            }
+        });
 
         btnDialogAdd.setOnClickListener(v -> {
-            String line = SignData.normalizeLineNumber(etLineNumber.getText().toString());
+            List<String> lines = SignData.parseLinesInput(
+                    etLineNumber.getText().toString());
             String station = etStationNumber.getText().toString().trim();
-            if (line.isEmpty() || station.isEmpty()) {
+            if (lines.isEmpty() || station.isEmpty()) {
                 Toast.makeText(this, "Enter a line and a station number",
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!StopSearch.isNumeric(station)) {
+                Toast.makeText(this, "בחר תחנה מהרשימה",
                         Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -210,12 +338,22 @@ public class MainActivity extends AppCompatActivity {
             btnDialogAdd.setText("Checking…");
             ArrivalsProvider provider = provider();
             executor.execute(() -> {
-                String error = provider.validate(station, line);
+                String error = null;
+                for (String line : lines) {
+                    error = provider.validate(station, line);
+                    if (error != null) {
+                        if (!error.startsWith(
+                                ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
+                            error = "קו " + line + ": " + error;
+                        }
+                        break;
+                    }
+                }
                 runOnUiThread(() -> {
                     btnDialogAdd.setEnabled(true);
                     btnDialogAdd.setText(R.string.add);
                     if (error == null) {
-                        addSign(line, station);
+                        addSign(lines, station);
                         dialog.dismiss();
                     } else if (error.startsWith(ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
                         // Could not verify (offline etc.): add anyway, the sign
@@ -223,7 +361,7 @@ public class MainActivity extends AppCompatActivity {
                         Toast.makeText(this,
                                 "Couldn't verify right now — adding anyway",
                                 Toast.LENGTH_LONG).show();
-                        addSign(line, station);
+                        addSign(lines, station);
                         dialog.dismiss();
                     } else {
                         Toast.makeText(this, error, Toast.LENGTH_LONG).show();
@@ -235,9 +373,115 @@ public class MainActivity extends AppCompatActivity {
         dialog.show();
     }
 
+    private void searchStops(String query, int generation, int[] searchGeneration,
+                             List<StopSearch.Stop> suggestions,
+                             ArrayAdapter<StopSearch.Stop> adapter,
+                             ListView listView, TextView statusView) {
+        statusView.setText(cachedStops == null
+                ? "טוען רשימת תחנות…" : "מחפש…");
+        statusView.setVisibility(View.VISIBLE);
+        executor.execute(() -> {
+            try {
+                List<StopSearch.Stop> stops = loadStops();
+                List<StopSearch.Stop> results = StopSearch.search(stops, query);
+                runOnUiThread(() -> {
+                    if (generation != searchGeneration[0]) {
+                        return; // A newer query superseded this one.
+                    }
+                    suggestions.clear();
+                    suggestions.addAll(results);
+                    adapter.notifyDataSetChanged();
+                    listView.setVisibility(results.isEmpty()
+                            ? View.GONE : View.VISIBLE);
+                    if (results.isEmpty()) {
+                        statusView.setText("לא נמצאו תחנות בשם הזה");
+                        statusView.setVisibility(View.VISIBLE);
+                    } else {
+                        statusView.setVisibility(View.GONE);
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (generation != searchGeneration[0]) {
+                        return;
+                    }
+                    listView.setVisibility(View.GONE);
+                    statusView.setText("אין חיבור לחיפוש תחנות");
+                    statusView.setVisibility(View.VISIBLE);
+                });
+            }
+        });
+    }
+
+    /**
+     * Full stop list, downloaded once from Open Bus (paged) and cached
+     * on disk for a week; the API has no search-by-name filter, so
+     * matching happens locally in {@link StopSearch#search}.
+     */
+    private List<StopSearch.Stop> loadStops() throws Exception {
+        if (cachedStops != null) {
+            return cachedStops;
+        }
+        synchronized (this) {
+            if (cachedStops != null) {
+                return cachedStops;
+            }
+            File cacheFile = new File(getFilesDir(), "stops_cache.json");
+            SharedPreferences prefs =
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            long fetchedAt = prefs.getLong("StopsFetchedAt", 0);
+            boolean fresh = System.currentTimeMillis() - fetchedAt
+                    < 7L * 24 * 60 * 60 * 1000;
+            if (fresh && cacheFile.exists()) {
+                try {
+                    String json = new String(Files.readAllBytes(
+                            cacheFile.toPath()), StandardCharsets.UTF_8);
+                    List<StopSearch.Stop> stops = StopSearch.parseStops(json);
+                    if (!stops.isEmpty()) {
+                        cachedStops = stops;
+                        return stops;
+                    }
+                } catch (Exception ignored) {
+                    // Corrupt cache: fall through and download again.
+                }
+            }
+            List<StopSearch.Stop> all = new ArrayList<>();
+            StringBuilder cacheJson = new StringBuilder("[");
+            boolean first = true;
+            for (int offset = 0; ; offset += StopSearch.PAGE_SIZE) {
+                String page = HttpJsonClient.get(StopSearch.pageUrl(offset));
+                List<StopSearch.Stop> pageStops = StopSearch.parseStops(page);
+                all.addAll(pageStops);
+                // Keep only code/name/city in the cache to stay small.
+                for (StopSearch.Stop stop : pageStops) {
+                    if (!first) {
+                        cacheJson.append(',');
+                    }
+                    first = false;
+                    cacheJson.append(new Gson().toJson(stop));
+                }
+                if (pageStops.size() < StopSearch.PAGE_SIZE) {
+                    break;
+                }
+            }
+            cacheJson.append(']');
+            List<StopSearch.Stop> stops = StopSearch.dedupe(all);
+            try {
+                Files.write(cacheFile.toPath(),
+                        cacheJson.toString().getBytes(StandardCharsets.UTF_8));
+                prefs.edit().putLong("StopsFetchedAt",
+                        System.currentTimeMillis()).apply();
+            } catch (IOException ignored) {
+                // Search still works this session without the disk cache.
+            }
+            cachedStops = stops;
+            return stops;
+        }
+    }
+
     @SuppressLint("NotifyDataSetChanged")
-    private void addSign(String line, String station) {
-        SignData newSign = new SignData(line, station);
+    private void addSign(List<String> lines, String station) {
+        SignData newSign = new SignData(lines, station);
         signDataList.add(newSign);
         saveData();
         adapter.notifyDataSetChanged();
@@ -280,10 +524,11 @@ public class MainActivity extends AppCompatActivity {
                 } else {
                     sign = gson.fromJson(obj, SignData.class);
                 }
-                if (sign == null || sign.lineNumber == null || sign.stopCode == null) {
+                if (sign == null || sign.stopCode == null
+                        || (sign.lineNumber == null && sign.lineNumbers == null)) {
                     continue;
                 }
-                sign.lineNumber = SignData.normalizeLineNumber(sign.lineNumber);
+                sign.lines();
                 sign.stopCode = sign.stopCode.trim();
                 if (sign.arrivals == null) {
                     sign.arrivals = new ArrayList<>();

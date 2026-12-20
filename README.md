@@ -1,7 +1,7 @@
 # Lines
 
-A personal station board for Israeli public transport. Add a "sign" with a
-line number and a stop number (the public stop code printed on the stop
+A personal station board for Israeli public transport. Add a "sign" with one
+or more line numbers (comma-separated) and a stop number or stop name (the public stop code printed on the stop
 sign), and the app shows the next departures for that line at that stop —
 styled like a station sign, with three themes (Default / Orange / LCD).
 
@@ -32,7 +32,10 @@ The UI depends only on the `ArrivalsProvider` interface. The default
 
 Adding a sign validates that the stop exists and that the line actually
 stops there (checked against the timetable over the coming week, so it
-works at night and on Shabbat too).
+works at night and on Shabbat too). A stop can also be found by typing
+its name in Hebrew and picking from the suggestions: the Stride API has
+no search-by-name filter, so the full stop list is downloaded once
+(paged), cached on disk for a week, and searched locally.
 
 No API keys are used or stored anywhere in the app.
 

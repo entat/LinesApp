@@ -12,6 +12,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
+import java.util.List;
 import java.util.stream.Collectors;
 
 /**
@@ -154,5 +156,54 @@ public class ProviderParsingTest {
                 OpenBusProvider.destinationFromLongName(longName, "1"));
         assertEquals("Origin",
                 OpenBusProvider.destinationFromLongName(longName, "2"));
+    }
+
+    @Test
+    public void stopSearch_parsesAndRanksByName() throws Exception {
+        // Real gtfs_stops records captured live from Open Bus.
+        List<StopSearch.Stop> stops =
+                StopSearch.parseStops(fixture("gtfs_stops.json"));
+        assertEquals(8, stops.size());
+
+        List<StopSearch.Stop> givat = StopSearch.search(stops, "גבעת מרדכי");
+        assertFalse(givat.isEmpty());
+        // Exact name first, then longer names containing the query.
+        assertEquals("גבעת מרדכי", givat.get(0).name);
+        boolean found9895 = false;
+        for (StopSearch.Stop stop : givat) {
+            if ("9895".equals(stop.code)) {
+                found9895 = true;
+                assertEquals("ירושלים", stop.city);
+            }
+        }
+        assertTrue(found9895);
+
+        List<StopSearch.Stop> amphitheatre =
+                StopSearch.search(stops, "אמפיתאטרון");
+        assertEquals(2, amphitheatre.size());
+        assertTrue(StopSearch.search(stops, "אין תחנה כזאת").isEmpty());
+        assertTrue(StopSearch.isNumeric("9895"));
+        assertFalse(StopSearch.isNumeric("גבעת מרדכי"));
+    }
+
+    @Test
+    public void merge_multiLineArrivalsSortedAndCapped() {
+        ProviderResult a = new ProviderResult();
+        a.scheduledOnly = false;
+        a.arrivals = Arrays.asList(
+                new Arrival("39", "x", "y", 300_000L, true),
+                new Arrival("39", "x", "y", 900_000L, true));
+        ProviderResult b = new ProviderResult();
+        b.scheduledOnly = true;
+        b.arrivals = Arrays.asList(
+                new Arrival("80", "x", "y", 100_000L, false),
+                new Arrival("80", "x", "y", 200_000L, false),
+                new Arrival("80", "x", "y", 400_000L, false),
+                new Arrival("80", "x", "y", 500_000L, false));
+        ProviderResult merged = ProviderResult.merge(Arrays.asList(a, b));
+        assertEquals(5, merged.arrivals.size());
+        assertEquals("80", merged.arrivals.get(0).lineNumber);
+        assertEquals("39", merged.arrivals.get(2).lineNumber);
+        assertFalse(merged.scheduledOnly);
     }
 }
