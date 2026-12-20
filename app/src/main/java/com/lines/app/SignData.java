@@ -230,29 +230,28 @@ public class SignData {
     }
 
     public void applyResult(ProviderResult result) {
+        applyResult(result, System.currentTimeMillis());
+    }
+
+    void applyResult(ProviderResult result, long now) {
         // An empty result that did not conclusively check everything
         // (a line failed, or the timetable horizon may be truncated)
-        // must not wipe arrivals that are still in the future: keep
-        // showing them, marked as an error with their age, instead of
-        // claiming there are no departures.
+        // must not wipe arrivals that are still reliable: keep showing
+        // those, marked as an error with their age, instead of claiming
+        // there are no departures. Arrivals past their freshness limit
+        // do not count: showing a fifteen-minute-old live prediction
+        // would be worse than admitting the check failed.
         boolean inconclusiveEmpty = result.arrivals == null
                 || result.arrivals.isEmpty();
-        if (inconclusiveEmpty && arrivals != null && !arrivals.isEmpty()) {
-            long now = System.currentTimeMillis();
-            boolean hasFuture = false;
-            for (Arrival arrival : arrivals) {
-                if (arrival.etaEpochMillis > now) {
-                    hasFuture = true;
-                    break;
-                }
-            }
-            if (hasFuture && (result.incomplete || result.scheduledOnly)) {
-                state = State.ERROR;
-                errorKind = result.errorKind != null ? result.errorKind
-                        : ProviderException.Kind.SOURCE;
-                errorMessage = null;
-                return;
-            }
+        if (inconclusiveEmpty && (result.incomplete
+                || (result.scheduledOnly
+                && !Freshness.visibleArrivals(this, now).isEmpty()))) {
+            arrivals = Freshness.visibleArrivals(this, now);
+            state = State.ERROR;
+            errorKind = result.errorKind != null ? result.errorKind
+                    : ProviderException.Kind.SOURCE;
+            errorMessage = null;
+            return;
         }
         if (result.stopName != null && !result.stopName.isEmpty()) {
             stopName = result.stopName;
@@ -261,14 +260,35 @@ public class SignData {
             stopNameEn = result.stopNameEn;
         }
         arrivals = result.arrivals != null ? result.arrivals : new ArrayList<>();
-        lastUpdatedEpochMillis = result.fetchedAtEpochMillis;
-        scheduledOnly = result.scheduledOnly;
+        // Stamp arrivals from providers that did not, then keep only
+        // what is still reliable at this moment.
+        for (Arrival arrival : arrivals) {
+            if (arrival.fetchedAtEpochMillis <= 0) {
+                arrival.fetchedAtEpochMillis = result.fetchedAtEpochMillis;
+            }
+        }
+        arrivals = Freshness.visibleArrivals(this, now);
+        // The sign stamp is the newest successful fetch; each arrival
+        // keeps its own stamp for ageing.
+        lastUpdatedEpochMillis = Math.max(lastUpdatedEpochMillis,
+                result.fetchedAtEpochMillis);
+        scheduledOnly = result.scheduledOnly && !arrivals.isEmpty()
+                && arrivals.stream().allMatch(a -> !a.live);
         if (!arrivals.isEmpty()) {
             destination = arrivals.get(0).destination;
             operator = arrivals.get(0).operator;
         }
         errorMessage = null;
-        errorKind = null;
-        state = arrivals.isEmpty() ? State.EMPTY : State.READY;
+        if (result.incomplete) {
+            // Part of the sign could not be checked (for example one
+            // line of several failed). Fresh arrivals still show, but
+            // the status line must say the picture may be partial.
+            state = State.ERROR;
+            errorKind = result.errorKind != null ? result.errorKind
+                    : ProviderException.Kind.SOURCE;
+        } else {
+            errorKind = null;
+            state = arrivals.isEmpty() ? State.EMPTY : State.READY;
+        }
     }
 }

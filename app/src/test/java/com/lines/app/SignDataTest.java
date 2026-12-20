@@ -107,9 +107,10 @@ public class SignDataTest {
     @Test
     public void applyResult_inconclusiveEmpty_keepsFutureArrivals() {
         SignData sign = new SignData("39", "9895");
-        sign.arrivals = new java.util.ArrayList<>(Arrays.asList(
-                new Arrival("39", "מרכזית", "אגד",
-                        System.currentTimeMillis() + 600_000, true)));
+        Arrival cached = new Arrival("39", "מרכזית", "אגד",
+                System.currentTimeMillis() + 600_000, true);
+        cached.fetchedAtEpochMillis = System.currentTimeMillis();
+        sign.arrivals = new java.util.ArrayList<>(Arrays.asList(cached));
         ProviderResult empty = new ProviderResult();
         empty.scheduledOnly = true;
         sign.applyResult(empty);

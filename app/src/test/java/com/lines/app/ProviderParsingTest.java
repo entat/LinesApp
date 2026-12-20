@@ -201,7 +201,9 @@ public class ProviderParsingTest {
                 new Arrival("80", "x", "y", 400_000L, false),
                 new Arrival("80", "x", "y", 500_000L, false));
         ProviderResult merged = ProviderResult.merge(Arrays.asList(a, b));
-        assertEquals(5, merged.arrivals.size());
+        // More than five are kept; the sign shows five after the
+        // freshness filter, so expired rows cannot crowd out valid ones.
+        assertEquals(6, merged.arrivals.size());
         assertEquals("80", merged.arrivals.get(0).lineNumber);
         assertEquals("39", merged.arrivals.get(2).lineNumber);
         assertFalse(merged.scheduledOnly);

@@ -689,6 +689,12 @@ public class MainActivity extends AppCompatActivity {
             throws ProviderException {
         List<ProviderResult> results = new ArrayList<>();
         ProviderException firstError = null;
+        // Snapshot of what the sign showed before this refresh, so a
+        // line that fails now can keep its own still-reliable times
+        // instead of vanishing next to a line that succeeded.
+        List<Arrival> previous = sign.arrivals == null
+                ? new ArrayList<>() : new ArrayList<>(sign.arrivals);
+        long previousStamp = sign.lastUpdatedEpochMillis;
         for (String line : sign.lines()) {
             try {
                 ProviderResult result = provider.fetch(sign.stopCode, line);
@@ -702,6 +708,24 @@ public class MainActivity extends AppCompatActivity {
                 }
                 if (firstError == null) {
                     firstError = e;
+                }
+                ProviderResult kept = new ProviderResult();
+                kept.incomplete = true;
+                kept.errorKind = e.kind;
+                kept.fetchedAtEpochMillis = previousStamp;
+                kept.scheduledOnly = true;
+                for (Arrival arrival : previous) {
+                    if (arrival.lineNumber != null
+                            && arrival.lineNumber.equalsIgnoreCase(line)) {
+                        kept.arrivals.add(arrival);
+                        if (arrival.live) {
+                            kept.scheduledOnly = false;
+                        }
+                    }
+                }
+                kept.arrivals = sign.filterByDirection(kept.arrivals);
+                if (!kept.arrivals.isEmpty()) {
+                    results.add(kept);
                 }
             }
         }
@@ -1039,6 +1063,11 @@ public class MainActivity extends AppCompatActivity {
                 if (sign.arrivals == null) {
                     sign.arrivals = new ArrayList<>();
                 }
+                // Cached times from a previous launch show only while
+                // still reliable; stale ones are dropped here so they
+                // cannot resurface if the device clock moves.
+                sign.arrivals = Freshness.visibleArrivals(sign,
+                        System.currentTimeMillis());
                 sign.state = sign.arrivals.isEmpty()
                         ? SignData.State.LOADING : SignData.State.READY;
                 signDataList.add(sign);

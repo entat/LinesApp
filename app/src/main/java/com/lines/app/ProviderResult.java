@@ -20,7 +20,9 @@ public class ProviderResult {
 
     /**
      * Merges per-line results for a multi-line sign: arrivals from all
-     * lines together, soonest first, at most five. scheduledOnly only
+     * lines together, soonest first. More than the five sign rows are
+     * kept so expired arrivals cannot crowd out later valid ones when
+     * the freshness filter runs at display time. scheduledOnly only
      * when every contributing result was timetable-only.
      */
     public static ProviderResult merge(List<ProviderResult> results) {
@@ -35,7 +37,13 @@ public class ProviderResult {
                 merged.stopNameEn = result.stopNameEn;
             }
             if (result.arrivals != null) {
-                merged.arrivals.addAll(result.arrivals);
+                for (Arrival arrival : result.arrivals) {
+                    if (arrival.fetchedAtEpochMillis <= 0) {
+                        arrival.fetchedAtEpochMillis =
+                                result.fetchedAtEpochMillis;
+                    }
+                    merged.arrivals.add(arrival);
+                }
             }
             if (result.incomplete) {
                 merged.incomplete = true;
@@ -56,8 +64,8 @@ public class ProviderResult {
             }
         }
         merged.arrivals.sort(Comparator.comparingLong(a -> a.etaEpochMillis));
-        if (merged.arrivals.size() > 5) {
-            merged.arrivals = new ArrayList<>(merged.arrivals.subList(0, 5));
+        if (merged.arrivals.size() > 12) {
+            merged.arrivals = new ArrayList<>(merged.arrivals.subList(0, 12));
         }
         if (merged.fetchedAtEpochMillis == 0) {
             merged.fetchedAtEpochMillis = System.currentTimeMillis();

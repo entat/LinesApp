@@ -114,8 +114,11 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
         int normalColor = themeColor(holder.itemView.getContext(), R.attr.signCardText);
         int liveColor = themeColor(holder.itemView.getContext(), R.attr.signCardTextLine);
-        int arrivalCount = sign.arrivals == null ? 0
-                : Math.min(sign.arrivals.size(), holder.mainRows.length);
+        // Only arrivals still reliable at this moment are shown; a
+        // stale live prediction disappears instead of posing as a
+        // time, even while a refresh is still in flight.
+        java.util.List<Arrival> visible = Freshness.visibleArrivals(sign, now);
+        int arrivalCount = Math.min(visible.size(), holder.mainRows.length);
         for (int i = 0; i < holder.mainRows.length; i++) {
             // Only as many rows as there are arrivals (max 5); unused rows
             // are GONE so the sign shrinks instead of showing empty cells.
@@ -124,7 +127,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                     i < arrivalCount || (i == 0 && arrivalCount == 0)
                             ? View.VISIBLE : View.GONE);
             if (i < arrivalCount) {
-                Arrival arrival = sign.arrivals.get(i);
+                Arrival arrival = visible.get(i);
                 boolean live = isLiveFresh(sign, arrival, now);
                 // Live rows stand out at full strength (green on the
                 // yellow sign, the theme's full color on dot-matrix/LCD);
@@ -416,16 +419,37 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 return sign.lastUpdatedEpochMillis > 0
                         ? updating + " · " + freshness(sign, now, language)
                         : updating;
-            case ERROR:
-                return errorKindText(sign.errorKind, language) + " · "
-                        + (hebrew ? "הקש על השלט כדי לנסות שוב"
+            case ERROR: {
+                StringBuilder sb = new StringBuilder(errorKindText(
+                        sign.errorKind, language));
+                sb.append(" · ").append(hebrew
+                        ? "הקש על השלט כדי לנסות שוב"
                         : spanish ? "Toca el cartel para reintentar"
-                        : "Tap the sign to retry")
-                        + (sign.lastUpdatedEpochMillis > 0
-                        ? (hebrew ? " · עדכון אחרון "
-                                : spanish ? " · última actualización "
-                                : " · last update ")
-                        + freshness(sign, now, language) : "");
+                        : "Tap the sign to retry");
+                if (Freshness.isClockUnreliable(
+                        sign.lastUpdatedEpochMillis, now)) {
+                    sb.append(" · ").append(hebrew
+                            ? "בדוק את שעון המכשיר"
+                            : spanish ? "Revisa el reloj del dispositivo"
+                            : "Check the device clock");
+                } else if (Freshness.oldestVisibleAgeMs(sign, now) >= 0) {
+                    // Age of the oldest time still shown, so a partial
+                    // failure cannot hide behind a fresh line's stamp.
+                    sb.append(" · ").append(hebrew ? "הזמן הישן ביותר "
+                            : spanish ? "Hora más antigua "
+                            : "Oldest time shown ");
+                    sb.append(ageText(Freshness.oldestVisibleAgeMs(sign, now),
+                            language));
+                } else if (sign.lastUpdatedEpochMillis > 0) {
+                    sb.append(" · ").append(hebrew
+                            ? "הנתון האחרון ישן מדי ולא מוצג · "
+                            : spanish
+                            ? "El último dato es demasiado antiguo y no se muestra · "
+                            : "Last data too old to show · ");
+                    sb.append(freshness(sign, now, language));
+                }
+                return sb.toString();
+            }
             case EMPTY:
             case READY:
             default:
@@ -447,8 +471,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
      */
     static boolean isLiveFresh(SignData sign, Arrival arrival, long now) {
         return arrival.live && !arrival.cancelled
-                && sign.lastUpdatedEpochMillis > 0
-                && now - sign.lastUpdatedEpochMillis < 3 * 60_000L;
+                && Freshness.isDisplayable(sign, arrival, now);
     }
 
     private static int themeColor(Context context, int attr) {
@@ -635,7 +658,14 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             return hebrew ? "עוד לא עודכן"
                     : spanish ? "Aún sin actualizar" : "Not updated yet";
         }
-        long seconds = Math.max(0, (now - sign.lastUpdatedEpochMillis) / 1000);
+        return ageText(now - sign.lastUpdatedEpochMillis, language);
+    }
+
+    /** "Updated 5 minutes ago", with hours and days for old data. */
+    static String ageText(long ageMs, String language) {
+        boolean hebrew = "he".equals(language);
+        boolean spanish = "es".equals(language);
+        long seconds = Math.max(0, ageMs / 1000);
         if (seconds < 10) {
             return hebrew ? "עודכן עכשיו"
                     : spanish ? "Actualizado ahora" : "Updated just now";
@@ -646,16 +676,44 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                     : "Updated " + seconds + " seconds ago";
         }
         long minutes = seconds / 60;
+        if (minutes < 60) {
+            if (hebrew) {
+                return minutes == 1 ? "עודכן לפני דקה"
+                        : "עודכן לפני " + minutes + " דקות";
+            }
+            if (spanish) {
+                return minutes == 1 ? "Actualizado hace un minuto"
+                        : "Actualizado hace " + minutes + " minutos";
+            }
+            return minutes == 1 ? "Updated a minute ago"
+                    : "Updated " + minutes + " minutes ago";
+        }
+        long hours = minutes / 60;
+        if (hours < 24) {
+            if (hebrew) {
+                return hours == 1 ? "עודכן לפני שעה"
+                        : hours == 2 ? "עודכן לפני שעתיים"
+                        : "עודכן לפני " + hours + " שעות";
+            }
+            if (spanish) {
+                return hours == 1 ? "Actualizado hace una hora"
+                        : "Actualizado hace " + hours + " horas";
+            }
+            return hours == 1 ? "Updated an hour ago"
+                    : "Updated " + hours + " hours ago";
+        }
+        long days = hours / 24;
         if (hebrew) {
-            return minutes == 1 ? "עודכן לפני דקה"
-                    : "עודכן לפני " + minutes + " דקות";
+            return days == 1 ? "עודכן לפני יום"
+                    : days == 2 ? "עודכן לפני יומיים"
+                    : "עודכן לפני " + days + " ימים";
         }
         if (spanish) {
-            return minutes == 1 ? "Actualizado hace un minuto"
-                    : "Actualizado hace " + minutes + " minutos";
+            return days == 1 ? "Actualizado hace un día"
+                    : "Actualizado hace " + days + " días";
         }
-        return minutes == 1 ? "Updated a minute ago"
-                : "Updated " + minutes + " minutes ago";
+        return days == 1 ? "Updated a day ago"
+                : "Updated " + days + " days ago";
     }
 
     public static class SignViewHolder extends RecyclerView.ViewHolder {

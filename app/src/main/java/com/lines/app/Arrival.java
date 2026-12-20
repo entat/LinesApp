@@ -14,6 +14,13 @@ public class Arrival {
     public boolean live;
     /** True when the live feed marks this trip as cancelled. */
     public boolean cancelled;
+    /**
+     * When this arrival was fetched, epoch milliseconds; 0 on arrivals
+     * cached by older versions. Per-arrival, so one line failing on a
+     * multi-line sign ages on its own instead of borrowing the fresh
+     * stamp of a line that succeeded.
+     */
+    public long fetchedAtEpochMillis;
 
     public Arrival() {
     }
