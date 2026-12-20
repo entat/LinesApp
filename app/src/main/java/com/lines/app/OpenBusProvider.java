@@ -50,18 +50,20 @@ public class OpenBusProvider implements ArrivalsProvider {
     }
 
     /**
-     * All planned departures of one line at one stop for today and
-     * tomorrow (including ones already gone), for the last-bus lookup.
+     * Planned departures of one line at one stop for tonight's and
+     * tomorrow night's service days (04:00 to 04:00, so after-
+     * midnight night trips are included), for the last-bus lookup.
      */
     public List<Arrival> fetchTodayAndTomorrow(String stopCode, String lineNumber)
             throws ProviderException {
-        ZonedDateTime startOfToday = ZonedDateTime.now(ISRAEL)
-                .toLocalDate().atStartOfDay(ISRAEL);
-        // Narrow descending queries: only the tail of each day is
-        // needed for the last departure, and the service answers
-        // these much faster than a full two-day ascending scan.
-        // 100 rows covers every direction's last departures even
-        // on frequent lines. The caller also prefetches and caches.
+        ZonedDateTime startOfToday = LastBus.serviceDayStart(
+                System.currentTimeMillis(), ISRAEL);
+        // Narrow descending queries: only the tail of each service
+        // day is needed for the last departure, and the service
+        // answers these much faster than a full two-day ascending
+        // scan. 100 rows covers every direction's last departures
+        // even on frequent lines. The caller also prefetches and
+        // caches.
         List<Arrival> all = new ArrayList<>();
         for (int day = 0; day < 2; day++) {
             ZonedDateTime from = startOfToday.plusDays(day);

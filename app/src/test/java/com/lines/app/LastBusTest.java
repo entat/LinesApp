@@ -48,6 +48,33 @@ public class LastBusTest {
     }
 
     @Test
+    public void nightServicePastMidnightIsTonightsLast() {
+        // Night line: last departure 02:50, first morning one 05:10.
+        // At 23:00 tonight's last is the 02:50, not the 23:30.
+        LastBus last = LastBus.pick(Arrays.asList(
+                arrival(at(0, 23, 30)), arrival(at(1, 0, 40)),
+                arrival(at(1, 2, 50)), arrival(at(1, 5, 10)),
+                arrival(at(1, 23, 20)), arrival(at(2, 2, 40)),
+                arrival(at(2, 5, 10))),
+                at(0, 23, 0), ISRAEL);
+        assertEquals(at(1, 2, 50), last.today.etaEpochMillis);
+        assertFalse(last.todayPassed);
+        assertEquals(at(2, 2, 40), last.tomorrow.etaEpochMillis);
+    }
+
+    @Test
+    public void afterMidnightStillSameNight() {
+        // At 01:00 the 02:50 ahead is still tonight's last bus.
+        LastBus last = LastBus.pick(Arrays.asList(
+                arrival(at(0, 23, 30)), arrival(at(1, 2, 50)),
+                arrival(at(1, 5, 10)), arrival(at(2, 2, 40))),
+                at(1, 1, 0), ISRAEL);
+        assertEquals(at(1, 2, 50), last.today.etaEpochMillis);
+        assertFalse(last.todayPassed);
+        assertEquals(at(2, 2, 40), last.tomorrow.etaEpochMillis);
+    }
+
+    @Test
     public void noDeparturesAtAll() {
         LastBus last = LastBus.pick(Collections.emptyList(),
                 at(0, 20, 0), ISRAEL);

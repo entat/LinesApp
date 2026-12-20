@@ -42,15 +42,18 @@
     <string name="all_directions">כל הכיוונים</string>
     <string name="choose_direction">בחירת כיוון</string>
     <string name="settings">הגדרות</string>
-    <string name="last_bus">האוטובוס האחרון היום</string>
+    <string name="last_bus">האוטובוס האחרון הלילה</string>
     <string name="last_bus_loading">בודק בלוח הזמנים…</string>
     <string name="last_bus_error">לא הצלחתי לטעון את לוח הזמנים. בדוק את החיבור ונסה שוב.</string>
-    <string name="last_bus_today">קו %1$s: האוטובוס האחרון היום בשעה %2$s%3$s</string>
-    <string name="last_bus_tomorrow">קו %1$s: האוטובוס האחרון מחר בשעה %2$s%3$s</string>
+    <string name="last_bus_today">קו %1$s: האוטובוס האחרון הלילה בשעה %2$s%3$s</string>
+    <string name="last_bus_tomorrow">קו %1$s: האוטובוס האחרון מחר בלילה בשעה %2$s%3$s</string>
     <string name="last_bus_passed">הוא כבר יצא.</string>
-    <string name="last_bus_none">קו %1$s: אין נסיעות מתוכננות היום או מחר.</string>
-    <string name="last_bus_none_today">קו %1$s: אין נסיעות מתוכננות היום.</string>
+    <string name="last_bus_none">קו %1$s: אין נסיעות מתוכננות הלילה או מחר בלילה.</string>
+    <string name="last_bus_none_today">קו %1$s: אין נסיעות מתוכננות הלילה.</string>
     <string name="close">סגירה</string>
-    <string name="last_bus_chip">🌙 האחרון היום</string>
-    <string name="refresh_all">רענון כל השלטים</string>
+    <string name="last_bus_chip">🌙 האחרון הלילה</string>
+    <string name="update_title">יש עדכון</string>
+    <string name="update_message">גרסה %1$s זמינה. להוריד ולהתקין?</string>
+    <string name="update_download">הורדה</string>
+    <string name="update_later">אחר כך</string>
 </resources>

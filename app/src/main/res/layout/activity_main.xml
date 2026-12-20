@@ -14,9 +14,11 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Station-sign header: logo and app name at the start,
-             time and day in the middle, refresh-all and menu at
-             the end. Compact so the signs stay the focus. -->
+        <!-- Station-sign header: app name at the start, a big
+             clock with the day beside it in the middle, and the
+             menu at the end. No logo (it was cropped and looked
+             untidy) and no refresh button (tapping a sign
+             refreshes it). Compact so the signs stay the focus. -->
         <LinearLayout
             android:id="@+id/signHeader"
             android:layout_width="match_parent"
@@ -27,17 +29,11 @@
             android:paddingStart="10dp"
             android:paddingEnd="10dp">
 
-            <ImageView
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:src="@mipmap/ic_launcher_img"
-                android:contentDescription="@string/app_name" />
 
             <TextView
                 android:id="@+id/headerAppName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
                 android:text="@string/app_name"
                 android:textSize="24sp"
                 android:textStyle="bold"
@@ -48,7 +44,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:orientation="vertical"
+                android:orientation="horizontal"
                 android:gravity="center">
 
                 <TextView
@@ -56,7 +52,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
-                    android:textSize="28sp"
+                    android:textSize="36sp"
                     android:textStyle="bold"
                     android:textColor="?attr/signCardTextLine"
                     android:fontFamily="?attr/signFontFamily"
@@ -66,27 +62,15 @@
                     android:id="@+id/headerDate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
                     android:includeFontPadding="false"
-                    android:textSize="14sp"
+                    android:textSize="15sp"
                     android:textStyle="bold"
                     android:textColor="?attr/signCardText"
                     android:fontFamily="?attr/signFontFamily"
                     android:text="" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/refreshAllButton"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:gravity="center"
-                android:background="@drawable/last_bus_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:contentDescription="@string/refresh_all"
-                android:text="↻"
-                android:textSize="26sp"
-                android:textStyle="bold"
-                android:textColor="?attr/signCardTextSquare" />
 
             <ImageView
                 android:id="@+id/menuButton"
@@ -240,6 +224,14 @@
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
         <TextView
             android:id="@+id/theme_orange_option"
             android:layout_width="match_parent"
@@ -254,6 +246,14 @@
             android:textSize="18sp"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
 
         <TextView
             android:id="@+id/theme_lcd_option"
@@ -296,6 +296,14 @@
             android:textSize="18sp"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
 
         <TextView
             android:id="@+id/language_english_option"

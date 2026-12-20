@@ -64,6 +64,23 @@ That becomes one more `ArrivalsProvider` implementation at the front of the
 composite chain — no UI changes. A RequestorRef must never ship inside the
 APK, where anyone could extract it.
 
+## Updates
+
+The app quietly checks the latest GitHub release of this repository
+(at most once a day, no API key) and offers a download when the
+release tag is a higher version than the installed app. To publish
+an update:
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Build the APK, signed with the same key as the installed app
+   (otherwise Android refuses to install it over the old one).
+3. Create a GitHub release tagged with the new version, e.g.
+   `v1.2`, and attach the APK file to the release.
+
+Plain commits or pull requests do not trigger the update prompt;
+only a published release does. Installation itself always goes
+through Android's normal installer confirmation.
+
 ## Building
 
 Android Studio, or:

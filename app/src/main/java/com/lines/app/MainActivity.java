@@ -160,8 +160,8 @@ public class MainActivity extends AppCompatActivity {
         drawerLayout.setScrimColor(0x66000000);
         findViewById(R.id.menuButton).setOnClickListener(
                 v -> drawerLayout.openDrawer(GravityCompat.END));
-        findViewById(R.id.refreshAllButton).setOnClickListener(
-                v -> refreshAllSigns());
+        // No refresh-all button in the header: tapping a sign
+        // refreshes it, and signs also refresh on their own.
         ((TextView) findViewById(R.id.headerAppName))
                 .setTypeface(SignAdapter.hebrewTypeface(this));
         ((TextView) findViewById(R.id.headerDate))
@@ -244,6 +244,8 @@ public class MainActivity extends AppCompatActivity {
         clockLabel.setTypeface(SignAdapter.hebrewTypeface(this));
         clockLabel.setText(R.string.clock_label);
 
+        checkForUpdate();
+
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(v.getPaddingLeft(), systemBars.top,
@@ -279,6 +281,57 @@ public class MainActivity extends AppCompatActivity {
         for (SignData sign : signDataList) {
             refreshSign(sign);
         }
+    }
+
+    /**
+     * Quiet check for a newer GitHub release, at most once a day.
+     * When one exists the user is offered the download once per
+     * version; Android's installer still asks before installing,
+     * and the new APK must carry the same signing key. Publishing
+     * a release with a higher version tag and an APK attached is
+     * what triggers this — plain commits do not.
+     */
+    private void checkForUpdate() {
+        SharedPreferences prefs =
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        long lastCheck = prefs.getLong("LastUpdateCheck", 0);
+        if (System.currentTimeMillis() - lastCheck < 24L * 60 * 60 * 1000) {
+            return;
+        }
+        prefs.edit().putLong("LastUpdateCheck",
+                System.currentTimeMillis()).apply();
+        String installed;
+        try {
+            installed = getPackageManager()
+                    .getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return;
+        }
+        executor.execute(() -> {
+            UpdateChecker.Update update = UpdateChecker.check(installed);
+            if (update == null || update.version.equals(
+                    prefs.getString("UpdateOffered", null))) {
+                return;
+            }
+            prefs.edit().putString("UpdateOffered", update.version).apply();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.update_title)
+                        .setMessage(getString(R.string.update_message,
+                                update.version))
+                        .setPositiveButton(R.string.update_download,
+                                (dialog, which) -> startActivity(
+                                        new android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(
+                                                        update.downloadUrl))))
+                        .setNegativeButton(R.string.update_later, null)
+                        .show();
+            });
+        });
     }
 
     private boolean directionDialogShowing;
@@ -356,7 +409,9 @@ public class MainActivity extends AppCompatActivity {
     private String lastBusKey(SignData sign) {
         StringBuilder sb = new StringBuilder();
         sb.append(sign.stopCode).append('|')
-                .append(java.time.LocalDate.now(OpenBusProvider.ISRAEL))
+                .append(LastBus.serviceDayStart(
+                        System.currentTimeMillis(),
+                        OpenBusProvider.ISRAEL).toLocalDate())
                 .append('|').append(isHebrew(this) ? "he" : "en");
         for (String line : sign.lines()) {
             sb.append('|').append(line).append('=')
