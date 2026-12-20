@@ -3,6 +3,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:id="@+id/sign"
+    android:layout_marginStart="4dp"
+    android:layout_marginEnd="4dp"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="12dp"
     android:padding="2dp"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
@@ -362,8 +366,17 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
+    <!-- Outer frame: constrained to all four parent edges so it tracks the
+         sign height now that the root wraps content (1-5 rows). An
+         unconstrained match_parent child collapsed when the fixed 600dp
+         root height was removed, which made the outline disappear. -->
     <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/black_border" />
+        android:id="@+id/signBorder"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@drawable/black_border"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 </androidx.constraintlayout.widget.ConstraintLayout>
