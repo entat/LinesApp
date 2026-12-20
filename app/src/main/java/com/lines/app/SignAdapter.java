@@ -79,8 +79,16 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
         int normalColor = themeColor(holder.itemView.getContext(), R.attr.signCardText);
         int liveColor = themeColor(holder.itemView.getContext(), R.attr.signCardTextLine);
+        int arrivalCount = sign.arrivals == null ? 0
+                : Math.min(sign.arrivals.size(), holder.mainRows.length);
         for (int i = 0; i < holder.mainRows.length; i++) {
-            if (sign.arrivals != null && i < sign.arrivals.size()) {
+            // Only as many rows as there are arrivals (max 5); unused rows
+            // are GONE so the sign shrinks instead of showing empty cells.
+            // With no arrivals, one message row stays visible.
+            holder.rows[i].setVisibility(
+                    i < arrivalCount || (i == 0 && arrivalCount == 0)
+                            ? View.VISIBLE : View.GONE);
+            if (i < arrivalCount) {
                 Arrival arrival = sign.arrivals.get(i);
                 boolean live = isLiveFresh(sign, arrival, now);
                 // Live rows stand out at full strength (green on the
@@ -100,17 +108,19 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
                 holder.mainRows[i].setPaintFlags(arrival.cancelled
                         ? paintFlags | Paint.STRIKE_THRU_TEXT_FLAG
                         : paintFlags & ~Paint.STRIKE_THRU_TEXT_FLAG);
+                holder.subRows[i].setVisibility(View.VISIBLE);
                 holder.mainRows[i].setText(arrivalMainText(arrival, now));
                 holder.subRows[i].setText(withHebrewFont(
                         arrivalSubText(arrival, live, sign.demo),
                         hebrewTypeface(holder.itemView.getContext())));
-            } else if (i == 0 && (sign.arrivals == null || sign.arrivals.isEmpty())) {
+            } else if (i == 0 && arrivalCount == 0) {
                 holder.mainRows[i].setTextColor(normalColor);
                 holder.subRows[i].setTextColor(normalColor);
                 holder.mainRows[i].setAlpha(1f);
                 holder.subRows[i].setAlpha(1f);
                 holder.mainRows[i].setText(emptyText(sign));
                 holder.subRows[i].setText("");
+                holder.subRows[i].setVisibility(View.GONE);
             } else {
                 holder.mainRows[i].setPaintFlags(holder.mainRows[i].getPaintFlags()
                         & ~Paint.STRIKE_THRU_TEXT_FLAG);
@@ -181,7 +191,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             sb.append(" · ");
         }
         sb.append(arrival.cancelled ? "\u05d1\u05d5\u05d8\u05dc\u05d4"
-                : demo ? "demo" : live ? "\u2022 live" : "timetable");
+                : demo ? "demo" : live ? "live" : "timetable");
         return sb.toString();
     }
 
@@ -362,6 +372,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
 
     public static class SignViewHolder extends RecyclerView.ViewHolder {
         TextView blueSquare, topWhite;
+        View[] rows;
         TextView[] mainRows;
         TextView[] subRows;
         TextView status;
@@ -370,6 +381,12 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             super(itemView);
             blueSquare = itemView.findViewById(R.id.blueSquare);
             topWhite = itemView.findViewById(R.id.top_white);
+            rows = new View[]{
+                    itemView.findViewById(R.id.row1),
+                    itemView.findViewById(R.id.row2),
+                    itemView.findViewById(R.id.row3),
+                    itemView.findViewById(R.id.row4),
+                    itemView.findViewById(R.id.row5)};
             mainRows = new TextView[]{
                     itemView.findViewById(R.id.row1Main),
                     itemView.findViewById(R.id.row2Main),
