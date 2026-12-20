@@ -58,4 +58,13 @@
     <string name="update_later">Más tarde</string>
     <string name="move_sign_up">Subir</string>
     <string name="move_sign_down">Bajar</string>
+    <string name="menu_alert">Aviso de autobús cercano</string>
+    <string name="alert_off">Desactivado</string>
+    <string name="alert_minutes">%1$d minutos antes</string>
+    <string name="menu_display">Pantalla</string>
+    <string name="keep_screen_on">Mantener pantalla encendida</string>
+    <string name="text_size_regular">Texto normal</string>
+    <string name="text_size_large">Texto grande</string>
+    <string name="menu_sound">Sonido</string>
+    <string name="update_sound">Sonido cuando cambian las horas</string>
 </resources>

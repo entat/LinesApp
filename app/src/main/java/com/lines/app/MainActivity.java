@@ -58,6 +58,12 @@ public class MainActivity extends AppCompatActivity {
     static final String LANG_ENGLISH = "en";
     static final String LANG_SPANISH = "es";
     private static final String KEY_DATA_LIST = "SignDataList";
+    private static final String KEY_ALERT_MINUTES = "AlertMinutes";
+    private static final String KEY_KEEP_SCREEN_ON = "KeepScreenOn";
+    private static final String KEY_LARGE_TEXT = "LargeText";
+    private static final String KEY_UPDATE_SOUND = "UpdateSound";
+    /** Vibrate this many minutes before a bus, unless changed. */
+    private static final int DEFAULT_ALERT_MINUTES = 5;
     private static final long REFRESH_INTERVAL_MS = 30_000;
 
     private List<SignData> signDataList;
@@ -75,6 +81,9 @@ public class MainActivity extends AppCompatActivity {
             Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private TextView clockView;
+    /** Arrivals already vibrated for, so none vibrates twice. */
+    private final List<AlertLogic.Alerted> alertedArrivals =
+            new ArrayList<>();
     private int appNameTaps;
     private long lastAppNameTapMillis;
 
@@ -200,7 +209,9 @@ public class MainActivity extends AppCompatActivity {
         // Category headings in the Hebrew sign font too: the retro
         // font has blank Hebrew glyphs, which hid the headings.
         for (int headingId : new int[]{R.id.settings_title,
-                R.id.themes_heading, R.id.language_heading}) {
+                R.id.themes_heading, R.id.language_heading,
+                R.id.alert_heading, R.id.display_heading,
+                R.id.sound_heading}) {
             TextView heading = findViewById(headingId);
             heading.setTypeface(SignAdapter.hebrewTypeface(this));
             SignAdapter.applySignFonts(heading);
@@ -246,6 +257,9 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
+        setupExtraSettings(prefs);
+        applyKeepScreenOn(prefs);
+
         Button btnAdd = findViewById(R.id.btnAdd);
         RecyclerView recyclerView = findViewById(R.id.recyclerView);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
@@ -258,6 +272,7 @@ public class MainActivity extends AppCompatActivity {
                 position -> showSignOptions(signDataList.get(position), position),
                 // Tap = manual refresh / retry after an error.
                 position -> refreshSign(signDataList.get(position)));
+        adapter.setLargeText(prefs.getBoolean(KEY_LARGE_TEXT, false));
         adapter.setOnLastBusClickListener(
                 position -> toggleLastBus(signDataList.get(position), position));
         recyclerView.setAdapter(adapter);
@@ -308,6 +323,146 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         executor.shutdownNow();
+    }
+
+
+    /**
+     * Extra settings categories, in panel order after themes and
+     * language: approaching-bus alert, display, sound. Choices are
+     * marked with a check, saved at once, and the panel stays open
+     * so the user sees the mark move.
+     */
+    private void setupExtraSettings(SharedPreferences prefs) {
+        int[] alertOptionIds = {R.id.alert_off_option, R.id.alert_3_option,
+                R.id.alert_5_option, R.id.alert_10_option};
+        int[] alertMinutes = {0, 3, 5, 10};
+        for (int i = 0; i < alertOptionIds.length; i++) {
+            TextView option = findViewById(alertOptionIds[i]);
+            int minutes = alertMinutes[i];
+            option.setOnClickListener(v -> {
+                prefs.edit().putInt(KEY_ALERT_MINUTES, minutes).apply();
+                markExtraSettings(prefs);
+            });
+        }
+        findViewById(R.id.keep_screen_option).setOnClickListener(v -> {
+            prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON,
+                    !prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)).apply();
+            applyKeepScreenOn(prefs);
+            markExtraSettings(prefs);
+        });
+        findViewById(R.id.text_regular_option).setOnClickListener(v -> {
+            prefs.edit().putBoolean(KEY_LARGE_TEXT, false).apply();
+            if (adapter != null) {
+                adapter.setLargeText(false);
+                adapter.notifyDataSetChanged();
+            }
+            markExtraSettings(prefs);
+        });
+        findViewById(R.id.text_large_option).setOnClickListener(v -> {
+            prefs.edit().putBoolean(KEY_LARGE_TEXT, true).apply();
+            if (adapter != null) {
+                adapter.setLargeText(true);
+                adapter.notifyDataSetChanged();
+            }
+            markExtraSettings(prefs);
+        });
+        findViewById(R.id.update_sound_option).setOnClickListener(v -> {
+            prefs.edit().putBoolean(KEY_UPDATE_SOUND,
+                    !prefs.getBoolean(KEY_UPDATE_SOUND, false)).apply();
+            markExtraSettings(prefs);
+        });
+        markExtraSettings(prefs);
+    }
+
+    /** Checks the current choice in every extra category. */
+    private void markExtraSettings(SharedPreferences prefs) {
+        int alert = prefs.getInt(KEY_ALERT_MINUTES, DEFAULT_ALERT_MINUTES);
+        markOption(R.id.alert_off_option, getString(R.string.alert_off),
+                alert == 0);
+        markOption(R.id.alert_3_option,
+                getString(R.string.alert_minutes, 3), alert == 3);
+        markOption(R.id.alert_5_option,
+                getString(R.string.alert_minutes, 5), alert == 5);
+        markOption(R.id.alert_10_option,
+                getString(R.string.alert_minutes, 10), alert == 10);
+        markOption(R.id.keep_screen_option,
+                getString(R.string.keep_screen_on),
+                prefs.getBoolean(KEY_KEEP_SCREEN_ON, false));
+        boolean large = prefs.getBoolean(KEY_LARGE_TEXT, false);
+        markOption(R.id.text_regular_option,
+                getString(R.string.text_size_regular), !large);
+        markOption(R.id.text_large_option,
+                getString(R.string.text_size_large), large);
+        markOption(R.id.update_sound_option,
+                getString(R.string.update_sound),
+                prefs.getBoolean(KEY_UPDATE_SOUND, false));
+    }
+
+    private void markOption(int viewId, String label, boolean chosen) {
+        TextView option = findViewById(viewId);
+        option.setTypeface(SignAdapter.hebrewTypeface(this));
+        option.setText(chosen ? "✓ " + label : label);
+        SignAdapter.applySignFonts(option);
+    }
+
+    /** Like a real sign: the screen stays on while the app is open. */
+    private void applyKeepScreenOn(SharedPreferences prefs) {
+        if (prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)) {
+            getWindow().addFlags(
+                    android.view.WindowManager.LayoutParams
+                            .FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(
+                    android.view.WindowManager.LayoutParams
+                            .FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    /**
+     * After a sign refresh: vibrate once for a bus inside the chosen
+     * minutes, and play a short soft sound when the shown times
+     * really changed, if that setting is on.
+     */
+    private void onSignUpdated(SignData sign, List<Arrival> previousVisible) {
+        SharedPreferences prefs =
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        List<Arrival> visible = Freshness.visibleArrivals(sign, now);
+        int threshold = prefs.getInt(KEY_ALERT_MINUTES,
+                DEFAULT_ALERT_MINUTES);
+        if (!AlertLogic.arrivalsToAlert(sign.stopCode, visible,
+                threshold, now, alertedArrivals).isEmpty()) {
+            vibrateForBus();
+        }
+        if (prefs.getBoolean(KEY_UPDATE_SOUND, false)
+                && AlertLogic.timesChanged(previousVisible, visible)) {
+            playUpdateSound();
+        }
+    }
+
+    private void vibrateForBus() {
+        android.os.VibratorManager manager = (android.os.VibratorManager)
+                getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        manager.getDefaultVibrator().vibrate(
+                android.os.VibrationEffect.createWaveform(
+                        new long[]{0, 140, 90, 140}, -1));
+    }
+
+    /** One short, quiet blip, generated in code; no sound file. */
+    private void playUpdateSound() {
+        try {
+            android.media.ToneGenerator tone =
+                    new android.media.ToneGenerator(
+                            android.media.AudioManager.STREAM_NOTIFICATION,
+                            35);
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120);
+            handler.postDelayed(tone::release, 300);
+        } catch (RuntimeException ignored) {
+            // Sound is a nicety; never crash a refresh over it.
+        }
     }
 
     private void refreshAllSigns() {
@@ -662,9 +817,13 @@ public class MainActivity extends AppCompatActivity {
             try {
                 ProviderResult result = fetchAllLines(provider, sign);
                 runOnUiThread(() -> {
+                    List<Arrival> previousVisible = Freshness
+                            .visibleArrivals(sign,
+                                    System.currentTimeMillis());
                     sign.applyResult(result);
                     saveData();
                     adapter.notifyDataSetChanged();
+                    onSignUpdated(sign, previousVisible);
                     maybePromptDirections(sign, false);
                 });
             } catch (ProviderException e) {

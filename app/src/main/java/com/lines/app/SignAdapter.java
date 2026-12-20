@@ -53,6 +53,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     private OnLastBusClickListener lastBusClickListener;
     private final boolean hebrew;
     private final String language;
+    private boolean largeText;
     List<SignData> signDataList;
 
     public SignAdapter(List<SignData> signDataList, boolean hebrew,
@@ -70,6 +71,11 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         this.hebrew = "he".equals(language);
         this.longClickListener = longClickListener;
         this.clickListener = clickListener;
+    }
+
+    /** Large-text setting: bigger sign rows, still one line each. */
+    public void setLargeText(boolean largeText) {
+        this.largeText = largeText;
     }
 
     public void setOnLastBusClickListener(OnLastBusClickListener listener) {
@@ -97,6 +103,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
         holder.blueSquare.setText(withSignFonts(headerLines(sign), holder.itemView.getContext()));
         holder.topWhite.setText(withSignFonts(headerText(sign, language), holder.itemView.getContext()));
 
+        applyTextSizes(holder);
+
         // The orange dot-matrix font is far wider than the yellow sign
         // font, so only that theme lets the main row shrink below the
         // layout floor (26sp) instead of ellipsizing away "דקות".
@@ -108,7 +116,8 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
             for (TextView main : holder.mainRows) {
                 main.setEllipsize(null);
                 main.setAutoSizeTextTypeUniformWithConfiguration(
-                        14, 44, 1, TypedValue.COMPLEX_UNIT_SP);
+                        14, largeText ? 52 : 44, 1,
+                        TypedValue.COMPLEX_UNIT_SP);
             }
         }
 
@@ -279,6 +288,40 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
      */
     static String bidiSafeLine(String line) {
         return "\u202A" + line + "\u202C";
+    }
+
+    /**
+     * Regular or large sign text. Sizes are set on every bind because
+     * holders are recycled and the setting can change at any time.
+     * Rows grow with the text so nothing is clipped.
+     */
+    private void applyTextSizes(SignViewHolder holder) {
+        float density = holder.itemView.getResources()
+                .getDisplayMetrics().density;
+        int rowHeight = Math.round((largeText ? 104 : 88) * density);
+        for (int i = 0; i < holder.rows.length; i++) {
+            android.view.ViewGroup.LayoutParams params =
+                    holder.rows[i].getLayoutParams();
+            if (params != null && params.height != rowHeight) {
+                params.height = rowHeight;
+                holder.rows[i].setLayoutParams(params);
+            }
+            holder.mainRows[i].setAutoSizeTextTypeUniformWithConfiguration(
+                    largeText ? 30 : 26, largeText ? 52 : 44, 2,
+                    TypedValue.COMPLEX_UNIT_SP);
+            holder.subRows[i].setAutoSizeTextTypeUniformWithConfiguration(
+                    largeText ? 18 : 15, largeText ? 26 : 22, 1,
+                    TypedValue.COMPLEX_UNIT_SP);
+        }
+        holder.status.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                largeText ? 17 : 14);
+        holder.lastBusChip.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                largeText ? 16 : 13);
+        holder.lastBusDetails.setTextSize(TypedValue.COMPLEX_UNIT_SP,
+                largeText ? 19 : 16);
+        holder.topWhite.setAutoSizeTextTypeUniformWithConfiguration(
+                largeText ? 17 : 14, largeText ? 46 : 40, 2,
+                TypedValue.COMPLEX_UNIT_SP);
     }
 
     private static String headerText(SignData sign, String language) {

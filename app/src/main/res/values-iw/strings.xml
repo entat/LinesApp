@@ -58,4 +58,13 @@
     <string name="update_later">אחר כך</string>
     <string name="move_sign_up">העברה למעלה</string>
     <string name="move_sign_down">העברה למטה</string>
+    <string name="menu_alert">התראה לפני אוטובוס</string>
+    <string name="alert_off">כבוי</string>
+    <string name="alert_minutes">%1$d דקות לפני</string>
+    <string name="menu_display">תצוגה</string>
+    <string name="keep_screen_on">מסך דולק תמיד</string>
+    <string name="text_size_regular">טקסט רגיל</string>
+    <string name="text_size_large">טקסט גדול</string>
+    <string name="menu_sound">צליל</string>
+    <string name="update_sound">צליל כשהזמן משתנה</string>
 </resources>

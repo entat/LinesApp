@@ -167,13 +167,18 @@
 
     <!-- Small station-sign style settings panel: partial width only,
          with the drawer scrim dimming the signs behind it. -->
-    <LinearLayout
+    <ScrollView
         android:id="@+id/settings_panel"
         android:layout_width="248dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
-        android:orientation="vertical"
         android:background="?attr/signCardFirst"
+        android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
         android:padding="14dp">
 
         <LinearLayout
@@ -359,5 +364,211 @@
             android:textSize="18sp"
             android:textColor="?attr/signCardText"
             android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="4dp" android:layout_marginTop="20dp"
+            android:alpha="0.55"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/alert_heading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/menu_alert"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:alpha="0.75"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/alert_off_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/alert_off"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp" android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/alert_3_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/alert_minutes"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp" android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/alert_5_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/alert_minutes"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp" android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/alert_10_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/alert_minutes"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="4dp" android:layout_marginTop="20dp"
+            android:alpha="0.55"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/display_heading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/menu_display"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:alpha="0.75"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/keep_screen_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/keep_screen_on"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp" android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/text_regular_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/text_size_regular"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp" android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/text_large_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/text_size_large"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="4dp" android:layout_marginTop="20dp"
+            android:alpha="0.55"
+            android:background="?attr/signCardText" />
+
+        <TextView
+            android:id="@+id/sound_heading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/menu_sound"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            android:alpha="0.75"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <TextView
+            android:id="@+id/update_sound_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/update_sound"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
     </LinearLayout>
+    </ScrollView>
 </androidx.drawerlayout.widget.DrawerLayout>
