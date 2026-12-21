@@ -66,7 +66,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int DEFAULT_ALERT_MINUTES = 5;
     private static final long REFRESH_INTERVAL_MS = 30_000;
 
-    private List<SignData> signDataList;
+    // Initialized up front: onResume can run even when onCreate
+    // returned early for a language change, before loadData().
+    private List<SignData> signDataList = new ArrayList<>();
     private SignAdapter adapter;
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -146,12 +148,22 @@ public class MainActivity extends AppCompatActivity {
      * @return true when the locales changed and the activity is
      *         being recreated with the chosen language
      */
+    /** Legacy Hebrew code "iw" and junk values normalize to "he". */
+    static String normalizeLanguage(String language) {
+        if (LANG_ENGLISH.equals(language) || LANG_SPANISH.equals(language)) {
+            return language;
+        }
+        return LANG_HEBREW;
+    }
+
     private boolean applyChosenLanguage() {
-        String language = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getString(KEY_LANGUAGE, LANG_HEBREW);
+        String language = normalizeLanguage(
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .getString(KEY_LANGUAGE, LANG_HEBREW));
         LocaleListCompat current = AppCompatDelegate.getApplicationLocales();
         if (!current.isEmpty()
-                && language.equals(current.get(0).getLanguage())) {
+                && language.equals(normalizeLanguage(
+                        current.get(0).getLanguage()))) {
             return false;
         }
         AppCompatDelegate.setApplicationLocales(
@@ -165,8 +177,9 @@ public class MainActivity extends AppCompatActivity {
 
     /** Chosen interface language: "he", "en" or "es". */
     static String languageCode(Context context) {
-        return context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getString(KEY_LANGUAGE, LANG_HEBREW);
+        return normalizeLanguage(context
+                .getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(KEY_LANGUAGE, LANG_HEBREW));
     }
 
     /** Stop/destination/operator name in the chosen language. */
@@ -180,6 +193,13 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         int themeId = prefs.getInt(KEY_THEME, R.style.Theme_Lines);
+        if (themeId != R.style.Theme_Lines
+                && themeId != R.style.Theme_Lines_Orange
+                && themeId != R.style.Theme_Lines_LCD) {
+            // Stored resource ids can go stale across builds; a
+            // stale id must never crash launch.
+            themeId = R.style.Theme_Lines;
+        }
 
         setTheme(themeId);
         super.onCreate(savedInstanceState);
@@ -305,6 +325,11 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (findViewById(R.id.recyclerView) == null) {
+            // onCreate returned early for a language change and the
+            // activity is being recreated; nothing to refresh yet.
+            return;
+        }
         // Refresh now and every 30 seconds while the screen is open.
         handler.removeCallbacks(refreshRunnable);
         handler.post(refreshRunnable);
@@ -446,9 +471,13 @@ public class MainActivity extends AppCompatActivity {
         if (manager == null) {
             return;
         }
-        manager.getDefaultVibrator().vibrate(
-                android.os.VibrationEffect.createWaveform(
-                        new long[]{0, 140, 90, 140}, -1));
+        try {
+            manager.getDefaultVibrator().vibrate(
+                    android.os.VibrationEffect.createWaveform(
+                            new long[]{0, 140, 90, 140}, -1));
+        } catch (RuntimeException ignored) {
+            // Vibration is a nicety; never crash over it.
+        }
     }
 
     /** One short, quiet blip, generated in code; no sound file. */
@@ -466,6 +495,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refreshAllSigns() {
+        if (signDataList == null) {
+            return;
+        }
         for (SignData sign : signDataList) {
             refreshSign(sign);
         }
@@ -493,7 +525,8 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             return;
         }
-        executor.execute(() -> {
+        try {
+            executor.execute(() -> {
             UpdateChecker.Result result = UpdateChecker.check(installed);
             if (!result.succeeded) {
                 // Offline or GitHub unreachable: do not stamp the
@@ -533,7 +566,10 @@ public class MainActivity extends AppCompatActivity {
                         },
                         getString(R.string.update_later));
             });
-        });
+            });
+        } catch (RuntimeException ignored) {
+            // Update check is optional; never crash launch over it.
+        }
     }
 
     private boolean directionDialogShowing;
