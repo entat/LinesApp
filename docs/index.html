@@ -262,10 +262,10 @@ function render(){
   $('#addbtn').textContent=t().add;$('#foot').textContent=t().foot;
   $('#setTitle').textContent=t().settings;$('#themeTitle').textContent=t().themes;
   $('#langTitle').textContent=t().lang;$('#closeSettings').textContent=t().close;
-  document.querySelector('[data-theme=yellow]').textContent=t().tYellow;
-  document.querySelector('[data-theme=dark]').textContent=t().tDark;
-  document.querySelector('[data-theme=dot]').textContent=t().tDot;
-  document.querySelector('[data-theme=lcd]').textContent=t().tLcd;
+  document.querySelector('#panel [data-theme=yellow]').textContent=t().tYellow;
+  document.querySelector('#panel [data-theme=dark]').textContent=t().tDark;
+  document.querySelector('#panel [data-theme=dot]').textContent=t().tDot;
+  document.querySelector('#panel [data-theme=lcd]').textContent=t().tLcd;
   document.querySelectorAll('#panel .opt').forEach(b=>{
     b.classList.toggle('sel',b.dataset.theme===theme||b.dataset.lang===lang)});
   const wrap=$('#signs');wrap.innerHTML='';
