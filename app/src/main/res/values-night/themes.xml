@@ -15,6 +15,7 @@
 
         <item name="signFontFamily">@font/default_font</item>
         <item name="signMainRowCompactText">false</item>
+        <item name="menuButtonIcon">@drawable/ic_app_logo</item>
     </style>
 
     <style name="Theme.Lines.Orange" parent="Theme.Lines">
@@ -31,6 +32,7 @@
 
         <item name="signFontFamily">@font/orange</item>
         <item name="signMainRowCompactText">true</item>
+        <item name="menuButtonIcon">@drawable/ic_menu_orange</item>
     </style>
 
     <style name="Theme.Lines.LCD" parent="Theme.Lines">
@@ -46,5 +48,6 @@
         <item name="signVerticalDivider">@color/theme_lcd_text</item>
 
         <item name="signFontFamily">@font/lcd</item>
+        <item name="menuButtonIcon">@drawable/ic_menu_lcd</item>
     </style>
 </resources>
