@@ -73,4 +73,11 @@
     <string name="map_loading">טוען מפה…</string>
     <string name="map_unavailable">המפה לא זמינה, בדוק חיבור</string>
     <string name="map_hint">גרור להזזה, צבוט להגדלה, הקש על הסיכה לבחירת התחנה</string>
+    <string name="choose_on_map">בחירה מהמפה</string>
+    <string name="map_station_hint">גרור והגדל, ואז הקש על סימון תחנה</string>
+    <string name="map_cluster_hint">הקש על עיגול עם מספר כדי להתקרב</string>
+    <string name="map_no_stations_here">אין תחנות באזור הזה — הזז את המפה</string>
+    <string name="choose_this_station">בחר תחנה זו</string>
+    <string name="zoom_in">הגדלה</string>
+    <string name="zoom_out">הקטנה</string>
 </resources>

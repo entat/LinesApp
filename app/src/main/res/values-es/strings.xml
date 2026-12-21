@@ -73,4 +73,11 @@
     <string name="map_loading">Cargando mapa…</string>
     <string name="map_unavailable">Mapa no disponible, revisa la conexión</string>
     <string name="map_hint">Arrastra para mover, pellizca para acercar, toca el marcador para elegir esta parada</string>
+    <string name="choose_on_map">Elegir en el mapa</string>
+    <string name="map_station_hint">Arrastra y acerca, luego toca el marcador de una parada</string>
+    <string name="map_cluster_hint">Toca un círculo con número para acercar</string>
+    <string name="map_no_stations_here">No hay paradas en esta zona; mueve el mapa</string>
+    <string name="choose_this_station">Elegir esta parada</string>
+    <string name="zoom_in">Acercar</string>
+    <string name="zoom_out">Alejar</string>
 </resources>

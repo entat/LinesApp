@@ -1138,8 +1138,9 @@ public class MainActivity extends AppCompatActivity {
         TextView tvStatus = dialogView.findViewById(R.id.tvStopSearchStatus);
         ListView lvSuggestions = dialogView.findViewById(R.id.lvStopSuggestions);
         Button btnDialogAdd = dialogView.findViewById(R.id.btnDialogAdd);
+        Button btnChooseOnMap = dialogView.findViewById(R.id.btnChooseOnMap);
         for (TextView view : new TextView[]{tvTitle, etLineNumber,
-                etStationNumber, tvStatus, btnDialogAdd}) {
+                etStationNumber, tvStatus, btnDialogAdd, btnChooseOnMap}) {
             view.setTypeface(dialogFont);
         }
 
@@ -1221,6 +1222,13 @@ public class MainActivity extends AppCompatActivity {
 
         lvSuggestions.setOnItemClickListener((parent, view, position, id) ->
                 selectStop.accept(suggestions.get(position)));
+
+        // Full station map: browse the area, tap a station, and it
+        // lands in the station field exactly like a suggestion tap.
+        btnChooseOnMap.setOnClickListener(v -> openStationMap(
+                currentTypedLine(etLineNumber),
+                etStationNumber.getText().toString().trim(),
+                selectStop));
 
         etStationNumber.addTextChangedListener(new TextWatcher() {
             @Override
@@ -1366,6 +1374,320 @@ public class MainActivity extends AppCompatActivity {
         close.setOnClickListener(v -> holder[0].dismiss());
         layout.addView(close);
         holder[0] = SignDialog.wrap(this, layout);
+    }
+
+    private static StopSearch.Stop findStopByCode(
+            List<StopSearch.Stop> stops, String code) {
+        if (stops == null || code == null || code.isEmpty()) {
+            return null;
+        }
+        for (StopSearch.Stop stop : stops) {
+            if (code.equals(stop.code) && stop.hasLocation()) {
+                return stop;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Where the full station map opens: the station already typed in
+     * the add-sign dialog, else the first existing sign's station,
+     * else null (the caller falls back to Jerusalem). No location
+     * permission is involved.
+     */
+    private StopSearch.Stop preferredMapCenter(
+            List<StopSearch.Stop> stops, String typedStationCode) {
+        if (StopSearch.isNumeric(typedStationCode)) {
+            StopSearch.Stop typed = findStopByCode(stops, typedStationCode);
+            if (typed != null) {
+                return typed;
+            }
+        }
+        for (SignData sign : signDataList) {
+            StopSearch.Stop stop = findStopByCode(stops, sign.stopCode);
+            if (stop != null) {
+                return stop;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Full station map: every station in the visible area, from the
+     * same cached stop list the name search uses. Dragging or
+     * zooming refreshes the markers; when too many stations are in
+     * view they collapse into numbered clusters (tap one to zoom
+     * in). Tapping a station shows its name, number and city (plus
+     * the typed line's direction, fetched for that one station), and
+     * the choose button fills the add-sign dialog's station field
+     * exactly like tapping a search suggestion.
+     */
+    private void openStationMap(String typedLine, String typedStationCode,
+                                java.util.function.Consumer<StopSearch.Stop>
+                                        selectStop) {
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (12 * density);
+        Typeface font = SignAdapter.hebrewTypeface(this);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        layout.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.choose_on_map);
+        title.setTextSize(22);
+        title.setTypeface(font);
+        title.setTextColor(SignDialog.color(this,
+                R.attr.signCardTextSquare));
+        title.setBackgroundColor(SignDialog.color(this,
+                R.attr.signCardSecond));
+        title.setPadding(pad, pad / 2, pad, pad / 2);
+        SignAdapter.applySignFonts(title);
+        layout.addView(title);
+
+        TextView info = new TextView(this);
+        info.setText(cachedStops == null
+                ? R.string.loading_stops : R.string.map_station_hint);
+        info.setTextSize(18);
+        info.setTypeface(font);
+        info.setTextColor(SignDialog.color(this, R.attr.signCardText));
+        info.setMinLines(2);
+        info.setPadding(0, pad / 2, 0, pad / 2);
+        SignAdapter.applySignFonts(info);
+
+        Button choose = new Button(this);
+        choose.setText(R.string.choose_this_station);
+        choose.setTypeface(font);
+        choose.setTextSize(20);
+        choose.setTextColor(SignDialog.color(this,
+                R.attr.signCardTextSquare));
+        choose.setBackgroundTintList(android.content.res.ColorStateList
+                .valueOf(SignDialog.color(this, R.attr.signCardSecond)));
+        choose.setEnabled(false);
+        choose.setAlpha(0.45f);
+        SignAdapter.applySignFonts(choose);
+
+        android.app.Dialog[] holder = new android.app.Dialog[1];
+        TileMapView[] mapHolder = new TileMapView[1];
+        StopSearch.Stop[] selected = {null};
+        List<StopSearch.Stop>[] allStops = new List[1];
+        StationMapLogic.Bounds[] lastBounds = {null};
+        boolean[] userMoved = {false};
+
+        // Redraw the markers for the area now on screen, and keep
+        // the hint line honest about what a tap will do.
+        Runnable refreshMarkers = () -> {
+            if (allStops[0] == null || lastBounds[0] == null
+                    || mapHolder[0] == null) {
+                return;
+            }
+            List<StationMapLogic.Marker> markers =
+                    StationMapLogic.markers(allStops[0], lastBounds[0]);
+            mapHolder[0].setMarkers(markers,
+                    selected[0] == null ? null : selected[0].code);
+            if (selected[0] == null) {
+                boolean anyCluster = false;
+                for (StationMapLogic.Marker marker : markers) {
+                    anyCluster |= marker.isCluster();
+                }
+                info.setText(markers.isEmpty()
+                        ? R.string.map_no_stations_here
+                        : anyCluster ? R.string.map_cluster_hint
+                        : R.string.map_station_hint);
+                SignAdapter.applySignFonts(info);
+            }
+        };
+
+        java.util.function.Consumer<StopSearch.Stop> selectFromMap = stop -> {
+            selected[0] = stop;
+            if (mapHolder[0] != null) {
+                mapHolder[0].setSelectedStopCode(stop.code);
+            }
+            choose.setEnabled(true);
+            choose.setAlpha(1f);
+            String direction = typedLine.isEmpty() ? null
+                    : directionCache.get(stop.code + "|" + typedLine);
+            showMapSelection(info, stop, direction);
+            if (!typedLine.isEmpty() && direction == null) {
+                // Direction for this one tapped station only, the
+                // same lazy fetch the suggestions use; a failure
+                // just leaves name, number and city showing.
+                directionExecutor.execute(() -> {
+                    try {
+                        ProviderResult result =
+                                liveProvider.fetch(stop.code, typedLine);
+                        for (Arrival arrival : result.arrivals) {
+                            String dest = cleanDestination(localizedName(
+                                    arrival.destination,
+                                    arrival.destinationEn));
+                            if (!dest.isEmpty()) {
+                                directionCache.put(
+                                        stop.code + "|" + typedLine, dest);
+                                runOnUiThread(() -> {
+                                    if (selected[0] == stop
+                                            && holder[0] != null
+                                            && holder[0].isShowing()) {
+                                        showMapSelection(info, stop, dest);
+                                    }
+                                });
+                                break;
+                            }
+                        }
+                    } catch (Exception ignored) {
+                        // Direction is a hint, never a blocker.
+                    }
+                });
+            }
+        };
+
+        StopSearch.Stop preferred = preferredMapCenter(cachedStops,
+                typedStationCode);
+        boolean[] centeredOnPreferred = {preferred != null};
+        double centerLat = preferred != null ? preferred.lat : 31.7683;
+        double centerLon = preferred != null ? preferred.lon : 35.2137;
+        TileMapView map = new TileMapView(this, centerLat, centerLon,
+                preferred != null ? 16.0 : 15.0,
+                new TileMapView.MapListener() {
+                    @Override
+                    public void onViewportChanged(
+                            StationMapLogic.Bounds bounds, double zoom,
+                            boolean userGesture) {
+                        lastBounds[0] = bounds;
+                        if (userGesture) {
+                            userMoved[0] = true;
+                        }
+                        refreshMarkers.run();
+                    }
+
+                    @Override
+                    public void onMarkerTap(StationMapLogic.Marker marker,
+                                            double tapLat, double tapLon) {
+                        if (!marker.isCluster()) {
+                            selectFromMap.accept(marker.stop());
+                        } else if (mapHolder[0].getZoomLevel()
+                                < TileMapView.MAX_ZOOM - 0.5) {
+                            mapHolder[0].zoomTo(marker.lat, marker.lon,
+                                    Math.min(TileMapView.MAX_ZOOM,
+                                            mapHolder[0].getZoomLevel()
+                                                    + 1.5),
+                                    true);
+                        } else {
+                            // Stops at nearly the same spot cannot
+                            // separate any further; take the one
+                            // nearest the tap.
+                            StopSearch.Stop nearest =
+                                    StationMapLogic.nearest(marker.stops,
+                                            tapLat, tapLon);
+                            if (nearest != null) {
+                                selectFromMap.accept(nearest);
+                            }
+                        }
+                    }
+                });
+        mapHolder[0] = map;
+        // About half the screen, leaving room for the title, the
+        // station line and the buttons even in landscape.
+        int screenPx = getResources().getDisplayMetrics().heightPixels;
+        int mapPx = Math.max((int) (150 * density),
+                Math.min((int) (560 * density),
+                        Math.min((int) (screenPx * 0.52f),
+                                screenPx - (int) (260 * density))));
+        map.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, mapPx));
+        android.graphics.drawable.GradientDrawable mapFrame =
+                new android.graphics.drawable.GradientDrawable();
+        mapFrame.setStroke((int) (3 * density),
+                SignDialog.color(this, R.attr.signCardText));
+        map.setBackground(mapFrame);
+        map.setContentDescription(getString(R.string.choose_on_map));
+        layout.addView(map);
+        layout.addView(info);
+        layout.addView(choose);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        Button zoomOut = new Button(this);
+        zoomOut.setText("−");
+        zoomOut.setTextSize(22);
+        zoomOut.setContentDescription(getString(R.string.zoom_out));
+        zoomOut.setOnClickListener(v -> map.zoomByStep(-1));
+        buttons.addView(zoomOut);
+        Button zoomIn = new Button(this);
+        zoomIn.setText("+");
+        zoomIn.setTextSize(22);
+        zoomIn.setContentDescription(getString(R.string.zoom_in));
+        zoomIn.setOnClickListener(v -> map.zoomByStep(1));
+        buttons.addView(zoomIn);
+        View spacer = new View(this);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        buttons.addView(spacer);
+        Button cancel = new Button(this);
+        cancel.setText(R.string.cancel);
+        cancel.setTypeface(font);
+        SignAdapter.applySignFonts(cancel);
+        cancel.setOnClickListener(v -> holder[0].dismiss());
+        buttons.addView(cancel);
+        layout.addView(buttons);
+
+        choose.setOnClickListener(v -> {
+            if (selected[0] != null) {
+                holder[0].dismiss();
+                selectStop.accept(selected[0]);
+            }
+        });
+
+        holder[0] = SignDialog.wrap(this, layout);
+
+        // Stop list (cached after the first search, downloaded once
+        // otherwise). Until it lands the map itself still moves.
+        executor.execute(() -> {
+            try {
+                List<StopSearch.Stop> stops = loadStops();
+                runOnUiThread(() -> {
+                    if (holder[0] == null || !holder[0].isShowing()) {
+                        return;
+                    }
+                    allStops[0] = stops;
+                    StopSearch.Stop latePreferred = userMoved[0]
+                            || centeredOnPreferred[0] ? null
+                            : preferredMapCenter(stops, typedStationCode);
+                    if (latePreferred != null) {
+                        centeredOnPreferred[0] = true;
+                        // Notifies the viewport, which draws markers.
+                        map.zoomTo(latePreferred.lat, latePreferred.lon,
+                                16.0, false);
+                    } else {
+                        refreshMarkers.run();
+                    }
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (holder[0] != null && holder[0].isShowing()
+                            && selected[0] == null) {
+                        info.setText(R.string.no_connection_search);
+                        SignAdapter.applySignFonts(info);
+                    }
+                });
+            }
+        });
+    }
+
+    /** Name · number, then city · direction, for the tapped station. */
+    private void showMapSelection(TextView info, StopSearch.Stop stop,
+                                  String direction) {
+        StringBuilder text = new StringBuilder()
+                .append(localizedName(stop.name, null))
+                .append(" · ").append(stop.code);
+        String sub = suggestionSubText(stop, direction);
+        if (!sub.isEmpty()) {
+            text.append('\n').append(sub);
+        }
+        info.setText(text.toString());
+        SignAdapter.applySignFonts(info);
     }
 
     private static String currentTypedLine(EditText field) {
@@ -1524,19 +1846,32 @@ public class MainActivity extends AppCompatActivity {
             long fetchedAt = safeLong(prefs, "StopsFetchedAt", 0);
             boolean fresh = System.currentTimeMillis() - fetchedAt
                     < 7L * 24 * 60 * 60 * 1000;
+            List<StopSearch.Stop> cachedWithoutLocations = null;
             if (fresh && cacheFile.exists()) {
                 try {
                     String json = new String(Files.readAllBytes(
                             cacheFile.toPath()), StandardCharsets.UTF_8);
                     List<StopSearch.Stop> stops = StopSearch.parseStops(json);
-                    if (!stops.isEmpty()) {
+                    boolean anyLocation = false;
+                    for (StopSearch.Stop stop : stops) {
+                        anyLocation |= stop.hasLocation();
+                    }
+                    if (!stops.isEmpty() && anyLocation) {
                         cachedStops = stops;
                         return stops;
+                    }
+                    if (!stops.isEmpty()) {
+                        // Cache from before stops carried coordinates:
+                        // search would work, the station map would be
+                        // empty. Download again, but keep this list as
+                        // a fallback if the download fails offline.
+                        cachedWithoutLocations = stops;
                     }
                 } catch (Exception ignored) {
                     // Corrupt cache: fall through and download again.
                 }
             }
+            try {
             List<StopSearch.Stop> all = new ArrayList<>();
             StringBuilder cacheJson = new StringBuilder("[");
             boolean first = true;
@@ -1544,7 +1879,8 @@ public class MainActivity extends AppCompatActivity {
                 String page = HttpJsonClient.get(StopSearch.pageUrl(offset));
                 List<StopSearch.Stop> pageStops = StopSearch.parseStops(page);
                 all.addAll(pageStops);
-                // Keep only code/name/city in the cache to stay small.
+                // Code/name/city plus lat/lon: the station map and
+                // the per-stop map need the coordinates offline too.
                 for (StopSearch.Stop stop : pageStops) {
                     if (!first) {
                         cacheJson.append(',');
@@ -1568,6 +1904,13 @@ public class MainActivity extends AppCompatActivity {
             }
             cachedStops = stops;
             return stops;
+            } catch (Exception e) {
+                if (cachedWithoutLocations != null) {
+                    cachedStops = cachedWithoutLocations;
+                    return cachedWithoutLocations;
+                }
+                throw e;
+            }
         }
     }
 

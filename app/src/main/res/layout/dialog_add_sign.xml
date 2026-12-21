@@ -42,6 +42,16 @@
         android:textColorHint="?attr/signCardText"
         android:backgroundTint="?attr/signCardText"/>
 
+    <Button
+        android:id="@+id/btnChooseOnMap"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/choose_on_map"
+        android:textSize="22sp"
+        android:backgroundTint="?attr/signCardThird"
+        android:textColor="?attr/signCardText"
+        android:layout_marginTop="8dp"/>
+
     <TextView
         android:id="@+id/tvStopSearchStatus"
         android:layout_width="match_parent"

@@ -73,4 +73,11 @@
     <string name="map_loading">Loading map…</string>
     <string name="map_unavailable">Map unavailable, check the connection</string>
     <string name="map_hint">Drag to move, pinch to zoom, tap the pin to choose this stop</string>
+    <string name="choose_on_map">Choose on map</string>
+    <string name="map_station_hint">Drag and zoom, then tap a station marker</string>
+    <string name="map_cluster_hint">Tap a numbered circle to zoom in</string>
+    <string name="map_no_stations_here">No stations in this area — move the map</string>
+    <string name="choose_this_station">Choose this station</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
 </resources>

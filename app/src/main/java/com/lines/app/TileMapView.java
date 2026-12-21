@@ -16,8 +16,10 @@ import android.view.View;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -25,9 +27,12 @@ import java.util.concurrent.Executors;
 
 /**
  * Interactive embedded map: OpenStreetMap tiles drawn in code, no
- * key and no WebView. Drag to move, pinch or double-tap to zoom,
- * tap the pin to choose the stop. The view clips to its own
- * bounds, so the map stays inside the card that holds it.
+ * key and no WebView. Drag to move, pinch or double-tap to zoom.
+ * Two modes: one pinned stop (tap the pin to choose it), or the
+ * full station map, where the caller feeds in the markers for the
+ * visible area (see {@link StationMapLogic}) and is told whenever
+ * the visible area changes. The view clips to its own bounds, so
+ * the map stays inside the card that holds it.
  */
 final class TileMapView extends View {
 
@@ -35,13 +40,35 @@ final class TileMapView extends View {
         void onPinTap();
     }
 
+    interface MapListener {
+        /**
+         * The visible area changed. {@code userGesture} is false for
+         * the first layout and for programmatic recentring, true
+         * when the user dragged, pinched or tapped a zoom control.
+         */
+        void onViewportChanged(StationMapLogic.Bounds bounds,
+                               double zoom, boolean userGesture);
+
+        void onMarkerTap(StationMapLogic.Marker marker,
+                         double tapLat, double tapLon);
+    }
+
     private static final double MIN_ZOOM = 13.0;
-    private static final double MAX_ZOOM = 19.0;
+    /** The full station map may pull back further, to see a city. */
+    private static final double MIN_STATION_ZOOM = 11.0;
+    static final double MAX_ZOOM = 19.0;
     private static final int TILE_PX = 256;
 
     private final double stopLat;
     private final double stopLon;
     private final PinListener pinListener;
+    private final MapListener mapListener;
+    private final double minZoom;
+    private final int clusterFill;
+    private final int clusterText;
+    private List<StationMapLogic.Marker> markers = new ArrayList<>();
+    private String selectedStopCode;
+    private long lastViewportNotifyMillis;
     private final float density;
     private final ExecutorService tileExecutor =
             Executors.newFixedThreadPool(4);
@@ -58,17 +85,38 @@ final class TileMapView extends View {
     private float lastTouchY;
     private boolean moved;
 
+    /** One pinned stop; tapping the pin chooses it. */
     TileMapView(Context context, double lat, double lon,
                 PinListener pinListener) {
+        this(context, lat, lon, 16.0, pinListener, null);
+    }
+
+    /** Full station map; markers are fed in with setMarkers. */
+    TileMapView(Context context, double lat, double lon, double zoom,
+                MapListener mapListener) {
+        this(context, lat, lon, zoom, null, mapListener);
+    }
+
+    private TileMapView(Context context, double lat, double lon,
+                        double zoom, PinListener pinListener,
+                        MapListener mapListener) {
         super(context);
         this.stopLat = lat;
         this.stopLon = lon;
         this.pinListener = pinListener;
+        this.mapListener = mapListener;
+        this.minZoom = mapListener != null ? MIN_STATION_ZOOM : MIN_ZOOM;
+        this.zoom = Math.max(minZoom, Math.min(MAX_ZOOM, zoom));
+        // Cluster circles in sign colours, readable in every theme:
+        // the second sign colour with its square text colour on top.
+        this.clusterFill = SignDialog.color(context,
+                R.attr.signCardSecond);
+        this.clusterText = SignDialog.color(context,
+                R.attr.signCardTextSquare);
         this.density = context.getResources()
                 .getDisplayMetrics().density;
-        double[] xy = TileMap.tileXY(lat, lon, (int) zoom);
-        centerX = xy[0];
-        centerY = xy[1];
+        centerX = StationMapLogic.tileXForLon(lon, this.zoom);
+        centerY = StationMapLogic.tileYForLat(lat, this.zoom);
         setClickable(true);
         setFocusable(true);
 
@@ -81,20 +129,45 @@ final class TileMapView extends View {
                             return false;
                         }
                         zoomBy(Math.log(factor) / Math.log(2),
-                                detector.getFocusX(), detector.getFocusY());
+                                detector.getFocusX(), detector.getFocusY(),
+                                true, false);
                         return true;
+                    }
+
+                    @Override
+                    public void onScaleEnd(ScaleGestureDetector detector) {
+                        notifyViewport(true, true);
                     }
                 });
         gestureDetector = new GestureDetector(context,
                 new GestureDetector.SimpleOnGestureListener() {
                     @Override
                     public boolean onDoubleTap(MotionEvent e) {
-                        zoomBy(1.0, e.getX(), e.getY());
+                        zoomBy(1.0, e.getX(), e.getY(), true, true);
                         return true;
                     }
 
                     @Override
                     public boolean onSingleTapUp(MotionEvent e) {
+                        if (mapListener != null) {
+                            StationMapLogic.Marker marker =
+                                    markerAt(e.getX(), e.getY());
+                            if (marker != null) {
+                                double tileX = centerX + (e.getX()
+                                        - getWidth() / 2.0)
+                                        / (TILE_PX * density);
+                                double tileY = centerY + (e.getY()
+                                        - getHeight() / 2.0)
+                                        / (TILE_PX * density);
+                                mapListener.onMarkerTap(marker,
+                                        StationMapLogic.latForTileY(
+                                                tileY, zoom),
+                                        StationMapLogic.lonForTileX(
+                                                tileX, zoom));
+                                return true;
+                            }
+                            return false;
+                        }
                         if (nearPin(e.getX(), e.getY())
                                 && pinListener != null) {
                             pinListener.onPinTap();
@@ -105,18 +178,109 @@ final class TileMapView extends View {
                 });
     }
 
+    /** Markers to draw (station map mode), and which stop is chosen. */
+    void setMarkers(List<StationMapLogic.Marker> markers,
+                    String selectedStopCode) {
+        this.markers = markers == null
+                ? new ArrayList<>() : new ArrayList<>(markers);
+        this.selectedStopCode = selectedStopCode;
+        invalidate();
+    }
+
+    void setSelectedStopCode(String selectedStopCode) {
+        this.selectedStopCode = selectedStopCode;
+        invalidate();
+    }
+
+    double getZoomLevel() {
+        return zoom;
+    }
+
+    /** Centre on a place at a new zoom (cluster tap, first fix). */
+    void zoomTo(double lat, double lon, double newZoom,
+                boolean userGesture) {
+        zoom = Math.max(minZoom, Math.min(MAX_ZOOM, newZoom));
+        centerX = StationMapLogic.tileXForLon(lon, zoom);
+        centerY = StationMapLogic.tileYForLat(lat, zoom);
+        invalidate();
+        notifyViewport(userGesture, true);
+    }
+
+    /** Zoom buttons: one level around the centre of the view. */
+    void zoomByStep(double delta) {
+        zoomBy(delta, getWidth() / 2f, getHeight() / 2f, true, true);
+    }
+
+    /** Visible area right now; null before the view is laid out. */
+    StationMapLogic.Bounds currentBounds() {
+        if (getWidth() == 0 || getHeight() == 0) {
+            return null;
+        }
+        return StationMapLogic.boundsForCenterTile(centerX, centerY,
+                zoom, getWidth(), getHeight(), TILE_PX * density);
+    }
+
+    private void notifyViewport(boolean userGesture, boolean force) {
+        if (mapListener == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        // While dragging or pinching, refresh the markers a few
+        // times a second rather than on every touch event; the
+        // final position always goes through (force).
+        if (!force && now - lastViewportNotifyMillis < 150) {
+            return;
+        }
+        StationMapLogic.Bounds bounds = currentBounds();
+        if (bounds == null) {
+            return;
+        }
+        lastViewportNotifyMillis = now;
+        mapListener.onViewportChanged(bounds, zoom, userGesture);
+    }
+
+    @Override
+    protected void onSizeChanged(int width, int height,
+                                 int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        notifyViewport(false, true);
+    }
+
+    /** Nearest marker within a finger's reach of the tap, if any. */
+    private StationMapLogic.Marker markerAt(float x, float y) {
+        StationMapLogic.Marker best = null;
+        double bestDistance = 32 * density;
+        for (StationMapLogic.Marker marker : markers) {
+            float[] pos = screenPos(marker.lat, marker.lon);
+            // A single stop's pin head sits above its tip; accept
+            // taps on the head as well as the tip.
+            double distance = marker.isCluster()
+                    ? Math.hypot(x - pos[0], y - pos[1])
+                    : Math.min(Math.hypot(x - pos[0], y - pos[1]),
+                            Math.hypot(x - pos[0],
+                                    y - (pos[1] - 19 * density)));
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                best = marker;
+            }
+        }
+        return best;
+    }
+
+    /** Screen position of a place, for drawing and tap tests. */
+    private float[] screenPos(double lat, double lon) {
+        double tileX = StationMapLogic.tileXForLon(lon, zoom);
+        double tileY = StationMapLogic.tileYForLat(lat, zoom);
+        float x = (float) (getWidth() / 2.0
+                + (tileX - centerX) * TILE_PX * density);
+        float y = (float) (getHeight() / 2.0
+                + (tileY - centerY) * TILE_PX * density);
+        return new float[]{x, y};
+    }
+
     /** Screen position of the pin tip, for drawing and tap tests. */
     private float[] pinScreen() {
-        int z = (int) Math.floor(zoom);
-        double[] xy = TileMap.tileXY(stopLat, stopLon, z);
-        double scale = tileScale();
-        double cx = centerX * Math.pow(2, z - zoom);
-        double cy = centerY * Math.pow(2, z - zoom);
-        float x = (float) (getWidth() / 2.0
-                + (xy[0] - cx) * TILE_PX * density * scale);
-        float y = (float) (getHeight() / 2.0
-                + (xy[1] - cy) * TILE_PX * density * scale);
-        return new float[]{x, y};
+        return screenPos(stopLat, stopLon);
     }
 
     private double tileScale() {
@@ -133,8 +297,9 @@ final class TileMapView extends View {
                 || Math.hypot(x - pin[0], y - pin[1]) <= r * 0.8;
     }
 
-    private void zoomBy(double delta, float focusX, float focusY) {
-        double newZoom = Math.max(MIN_ZOOM,
+    private void zoomBy(double delta, float focusX, float focusY,
+                        boolean userGesture, boolean forceNotify) {
+        double newZoom = Math.max(minZoom,
                 Math.min(MAX_ZOOM, zoom + delta));
         if (newZoom == zoom) {
             return;
@@ -154,6 +319,7 @@ final class TileMapView extends View {
                 - (focusY - getHeight() / 2.0) * Math.pow(2, zoom)
                 / worldAfter;
         invalidate();
+        notifyViewport(userGesture, forceNotify);
     }
 
     @Override
@@ -182,6 +348,9 @@ final class TileMapView extends View {
                     centerX -= dx / (TILE_PX * density);
                     centerY -= dy / (TILE_PX * density);
                     invalidate();
+                    if (moved) {
+                        notifyViewport(true, false);
+                    }
                 }
                 lastTouchX = event.getX();
                 lastTouchY = event.getY();
@@ -190,6 +359,10 @@ final class TileMapView extends View {
             case MotionEvent.ACTION_CANCEL:
                 if (getParent() != null) {
                     getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                if (moved) {
+                    // Final resting position always refreshes markers.
+                    notifyViewport(true, true);
                 }
                 performClick();
                 break;
@@ -244,8 +417,12 @@ final class TileMapView extends View {
                 }
             }
         }
-        float[] pin = pinScreen();
-        drawPin(canvas, pin[0], pin[1]);
+        if (mapListener != null) {
+            drawMarkers(canvas);
+        } else {
+            float[] pin = pinScreen();
+            drawPin(canvas, pin[0], pin[1], 15f);
+        }
         Paint credit = new Paint(Paint.ANTI_ALIAS_FLAG);
         credit.setColor(Color.argb(200, 40, 40, 40));
         credit.setTextSize(11 * getResources()
@@ -308,9 +485,60 @@ final class TileMapView extends View {
         }
     }
 
-    private void drawPin(Canvas canvas, float x, float y) {
+    /**
+     * Station markers: a small red pin per stop (bigger when chosen),
+     * and a sign-coloured circle with the count for a cluster.
+     * Clusters first, then pins, the chosen pin last so it is never
+     * hidden under a neighbour.
+     */
+    private void drawMarkers(Canvas canvas) {
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(clusterFill);
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setColor(Color.WHITE);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(2.5f * density);
+        Paint count = new Paint(Paint.ANTI_ALIAS_FLAG);
+        count.setColor(clusterText);
+        count.setTextAlign(Paint.Align.CENTER);
+        count.setTextSize(16 * getResources()
+                .getDisplayMetrics().scaledDensity);
+        count.setFakeBoldText(true);
+        float clusterR = 19f * density;
+        for (StationMapLogic.Marker marker : markers) {
+            if (!marker.isCluster()) {
+                continue;
+            }
+            float[] pos = screenPos(marker.lat, marker.lon);
+            canvas.drawCircle(pos[0], pos[1], clusterR, fill);
+            canvas.drawCircle(pos[0], pos[1], clusterR, stroke);
+            String text = String.valueOf(marker.count());
+            float baseline = pos[1]
+                    - (count.descent() + count.ascent()) / 2f;
+            canvas.drawText(text, pos[0], baseline, count);
+        }
+        StationMapLogic.Marker selected = null;
+        for (StationMapLogic.Marker marker : markers) {
+            if (marker.isCluster()) {
+                continue;
+            }
+            if (selectedStopCode != null
+                    && selectedStopCode.equals(marker.stop().code)) {
+                selected = marker;
+                continue;
+            }
+            float[] pos = screenPos(marker.lat, marker.lon);
+            drawPin(canvas, pos[0], pos[1], 10f);
+        }
+        if (selected != null) {
+            float[] pos = screenPos(selected.lat, selected.lon);
+            drawPin(canvas, pos[0], pos[1], 16f);
+        }
+    }
+
+    private void drawPin(Canvas canvas, float x, float y, float radiusDp) {
         float density = getResources().getDisplayMetrics().density;
-        float r = 15f * density;
+        float r = radiusDp * density;
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         fill.setColor(Color.rgb(200, 30, 30));
         Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
