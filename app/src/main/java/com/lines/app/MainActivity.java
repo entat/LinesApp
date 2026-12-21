@@ -1311,16 +1311,43 @@ public class MainActivity extends AppCompatActivity {
         return sub.toString();
     }
 
-    /** Small map: the stop pinned on OpenStreetMap, no key needed. */
+    /**
+     * Small embedded map inside the app: the stop pinned on an
+     * OpenStreetMap embed in a dialog, no key and no external site.
+     * Closing returns to choosing a stop.
+     */
     private void openStopMap(StopSearch.Stop stop) {
-        try {
-            String url = "https://www.openstreetmap.org/?mlat=" + stop.lat
-                    + "&mlon=" + stop.lon + "#map=17/"
-                    + stop.lat + "/" + stop.lon;
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (RuntimeException ignored) {
-            // No browser available; the suggestion itself still works.
-        }
+        double d = 0.004;
+        String url = "https://www.openstreetmap.org/export/embed.html?bbox="
+                + (stop.lon - d) + "," + (stop.lat - d) + ","
+                + (stop.lon + d) + "," + (stop.lat + d)
+                + "&layer=mapnik&marker=" + stop.lat + "," + stop.lon;
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(this);
+        title.setText(localizedName(stop.name, null) + " · " + stop.code);
+        title.setTextSize(20);
+        title.setTypeface(SignAdapter.hebrewTypeface(this));
+        int pad = (int) (12 * getResources().getDisplayMetrics().density);
+        title.setPadding(pad, pad, pad, pad / 2);
+        layout.addView(title);
+        android.webkit.WebView web = new android.webkit.WebView(this);
+        web.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) (320 * getResources().getDisplayMetrics().density)));
+        web.loadUrl(url);
+        layout.addView(web);
+        android.app.Dialog[] holder = new android.app.Dialog[1];
+        Button close = new Button(this);
+        close.setText(R.string.cancel);
+        close.setTypeface(SignAdapter.hebrewTypeface(this));
+        close.setOnClickListener(v -> {
+            web.destroy();
+            holder[0].dismiss();
+        });
+        layout.addView(close);
+        holder[0] = SignDialog.wrap(this, layout);
+        holder[0].setOnDismissListener(dlg -> web.destroy());
     }
 
     private static String currentTypedLine(EditText field) {

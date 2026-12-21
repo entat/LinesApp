@@ -63,7 +63,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .dlg input{width:100%;font-family:inherit;font-size:26px;padding:8px;border:3px solid #000;background:#fff;color:#111}
 .sugg{border:3px solid #000;border-top:none;background:#fff;color:#111;max-height:220px;overflow:auto;display:none}
 .suggsub{font-size:17px;opacity:.75;padding:0!important;border:none!important}
-.maplink{font-size:17px;font-weight:700}
+.maplink{font-size:17px;font-weight:700;background:none;border:none;cursor:pointer;color:inherit;font-family:inherit}
+.mapframe{width:100%;height:220px;border:3px solid #111;margin-top:6px}
 .sugg div{padding:8px 10px;font-size:22px;border-bottom:1px solid #999;cursor:pointer}
 .btnrow{display:flex;gap:10px;margin-top:16px}
 .btnrow button{flex:1;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;cursor:pointer;background:var(--accent);color:#fff}
@@ -359,14 +360,26 @@ $('#stopInput').addEventListener('input',e=>{
       box.innerHTML=hits.map(s=>{
         const street=s.name.includes('/')?s.name.split('/').slice(1).join('/').trim():'';
         const sub=[s.city,street].filter(Boolean).join(' · ');
-        const map=(s.lat&&s.lon)?' <a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">📍 '+t().map+'</a>':'';
+        const map=(s.lat&&s.lon)?' <button type="button" class="maplink" data-map="'+s.lat+','+s.lon+'">📍 '+t().map+'</button>':'';
         return '<div data-code="'+s.code+'" data-name="'+esc(s.name)+'">'
         +esc(s.name)+' · '+s.code+map
         +'<div class="suggsub" data-dir="'+s.code+'" data-base="'+esc(sub)+'">'
         +esc(sub+(dirCache.get(s.code+'|'+typedLine)?(sub?' · ':'')+t().towards+' '+dirCache.get(s.code+'|'+typedLine):''))+'</div></div>'}).join('')
         ||'<div>'+t().noTrips+'</div>';
+      box.querySelectorAll('button[data-map]').forEach(b=>b.onclick=e=>{
+        e.stopPropagation();
+        const row=b.closest('div[data-code]');
+        const old=row.querySelector('iframe.mapframe');
+        if(old){old.remove();return}
+        const [lat,lon]=b.dataset.map.split(',').map(Number),d=0.004;
+        const f=document.createElement('iframe');
+        f.className='mapframe';f.loading='lazy';f.title=t().map;
+        f.src='https://www.openstreetmap.org/export/embed.html?bbox='
+          +(lon-d)+','+(lat-d)+','+(lon+d)+','+(lat+d)
+          +'&layer=mapnik&marker='+lat+','+lon;
+        row.appendChild(f)});
       box.querySelectorAll('div[data-code]').forEach(d=>d.onclick=e=>{
-        if(e.target.closest('a'))return;
+        if(e.target.closest('button,iframe'))return;
         chosenStop={code:d.dataset.code,name:d.dataset.name};
         $('#stopInput').value=d.dataset.name+' · '+d.dataset.code;
         box.style.display='none'});
