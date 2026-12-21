@@ -31,11 +31,38 @@ final class StopSearch {
         final String code;
         final String name;
         final String city;
+        /** From the source when present; 0 when unknown. */
+        final double lat;
+        final double lon;
 
         Stop(String code, String name, String city) {
+            this(code, name, city, 0, 0);
+        }
+
+        Stop(String code, String name, String city, double lat, double lon) {
             this.code = code;
             this.name = name;
             this.city = city;
+            this.lat = lat;
+            this.lon = lon;
+        }
+
+        boolean hasLocation() {
+            return lat != 0 && lon != 0;
+        }
+
+        /**
+         * Street part of the stop name. The source has no street
+         * field (verified live: code/name/city/lat/lon only), but
+         * names are usually "place/street", so the part after the
+         * slash is the street. Empty when the name has no slash.
+         */
+        String street() {
+            int slash = name.indexOf('/');
+            if (slash < 0 || slash == name.length() - 1) {
+                return "";
+            }
+            return name.substring(slash + 1).trim();
         }
     }
 
@@ -74,7 +101,9 @@ final class StopSearch {
             stops.add(new Stop(
                     String.valueOf(code.getAsInt()),
                     name.trim(),
-                    asString(row.get("city"))));
+                    asString(row.get("city")),
+                    asDouble(row.get("lat")),
+                    asDouble(row.get("lon"))));
         }
         return stops;
     }
@@ -159,6 +188,15 @@ final class StopSearch {
             }
         }
         return true;
+    }
+
+    private static double asDouble(JsonElement element) {
+        try {
+            return element != null && element.isJsonPrimitive()
+                    ? element.getAsDouble() : 0;
+        } catch (RuntimeException e) {
+            return 0;
+        }
     }
 
     private static String asString(JsonElement element) {

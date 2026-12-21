@@ -2,6 +2,8 @@ package com.lines.app;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,6 +17,7 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -42,7 +45,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1133,22 +1138,59 @@ public class MainActivity extends AppCompatActivity {
         }
 
         List<StopSearch.Stop> suggestions = new ArrayList<>();
+        // Direction of the typed line at each suggested stop, filled
+        // in asynchronously; key is stop code + line.
+        Map<String, String> directions = new ConcurrentHashMap<>();
         ArrayAdapter<StopSearch.Stop> suggestionsAdapter =
                 new ArrayAdapter<StopSearch.Stop>(this,
                         android.R.layout.simple_list_item_1, suggestions) {
                     @Override
                     public View getView(int position, View convertView,
                                         ViewGroup parent) {
-                        TextView row = (TextView) super.getView(
-                                position, convertView, parent);
                         StopSearch.Stop stop = getItem(position);
-                        row.setTypeface(dialogFont);
-                        row.setTextSize(20);
                         TypedValue value = new TypedValue();
                         getTheme().resolveAttribute(
                                 R.attr.signCardText, value, true);
-                        row.setTextColor(value.data);
-                        row.setText(localizedName(stop.name, null) + (stop.city == null || stop.city.isEmpty() ? "" : " · " + localizedName(stop.city, null)) + " · " + stop.code); SignAdapter.applySignFonts(row);
+                        LinearLayout row = new LinearLayout(MainActivity.this);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                        int pad = (int) (10 * getResources()
+                                .getDisplayMetrics().density);
+                        row.setPadding(pad, pad / 2, pad, pad / 2);
+                        LinearLayout texts = new LinearLayout(MainActivity.this);
+                        texts.setOrientation(LinearLayout.VERTICAL);
+                        texts.setLayoutParams(new LinearLayout.LayoutParams(
+                                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                        TextView title = new TextView(MainActivity.this);
+                        title.setTypeface(dialogFont);
+                        title.setTextSize(20);
+                        title.setTextColor(value.data);
+                        title.setText(localizedName(stop.name, null)
+                                + " · " + stop.code);
+                        SignAdapter.applySignFonts(title);
+                        texts.addView(title);
+                        String sub = suggestionSubText(stop,
+                                directions.get(stop.code));
+                        if (!sub.isEmpty()) {
+                            TextView subView = new TextView(MainActivity.this);
+                            subView.setTypeface(dialogFont);
+                            subView.setTextSize(16);
+                            subView.setTextColor(value.data);
+                            subView.setAlpha(0.75f);
+                            subView.setText(sub);
+                            SignAdapter.applySignFonts(subView);
+                            texts.addView(subView);
+                        }
+                        row.addView(texts);
+                        if (stop.hasLocation()) {
+                            Button mapButton = new Button(MainActivity.this);
+                            mapButton.setText(R.string.map);
+                            mapButton.setTypeface(dialogFont);
+                            mapButton.setTextSize(16);
+                            mapButton.setFocusable(false);
+                            mapButton.setOnClickListener(v -> openStopMap(stop));
+                            row.addView(mapButton);
+                        }
                         return row;
                     }
                 };
@@ -1197,9 +1239,14 @@ public class MainActivity extends AppCompatActivity {
                     tvStatus.setVisibility(View.GONE);
                     return;
                 }
-                pendingSearch[0] = () -> searchStops(query, generation,
-                        searchGeneration, suggestions, suggestionsAdapter,
-                        lvSuggestions, tvStatus);
+                List<String> typedLines = SignData.parseLinesInput(
+                        etLineNumber.getText().toString());
+                String typedLine = typedLines.isEmpty()
+                        ? "" : typedLines.get(0);
+                pendingSearch[0] = () -> searchStops(query, typedLine,
+                        generation, searchGeneration, suggestions,
+                        suggestionsAdapter, lvSuggestions, tvStatus,
+                        directions);
                 // Short debounce so typing does not fire a search per letter.
                 handler.postDelayed(pendingSearch[0], 350);
             }
@@ -1235,10 +1282,83 @@ public class MainActivity extends AppCompatActivity {
         dialogHolder[0] = SignDialog.wrap(this, dialogView);
     }
 
-    private void searchStops(String query, int generation, int[] searchGeneration,
+    /** City · street · direction line under a suggested stop. */
+    private String suggestionSubText(StopSearch.Stop stop, String direction) {
+        StringBuilder sub = new StringBuilder();
+        if (stop.city != null && !stop.city.isEmpty()) {
+            sub.append(localizedName(stop.city, null));
+        }
+        String street = stop.street();
+        if (!street.isEmpty()) {
+            if (sub.length() > 0) {
+                sub.append(" · ");
+            }
+            sub.append(localizedName(street, null));
+        }
+        if (direction != null && !direction.isEmpty()) {
+            if (sub.length() > 0) {
+                sub.append(" · ");
+            }
+            sub.append(getString(R.string.towards)).append(' ')
+                    .append(direction);
+        }
+        return sub.toString();
+    }
+
+    /** Small map: the stop pinned on OpenStreetMap, no key needed. */
+    private void openStopMap(StopSearch.Stop stop) {
+        try {
+            String url = "https://www.openstreetmap.org/?mlat=" + stop.lat
+                    + "&mlon=" + stop.lon + "#map=17/"
+                    + stop.lat + "/" + stop.lon;
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (RuntimeException ignored) {
+            // No browser available; the suggestion itself still works.
+        }
+    }
+
+    /**
+     * Fills in the direction (destination) of the typed line at each
+     * suggested stop, so duplicate stop names can be told apart.
+     * Best effort: a stop whose direction cannot be loaded simply
+     * shows city and street.
+     */
+    private void enrichDirections(List<StopSearch.Stop> results, String line,
+                                  Map<String, String> directions,
+                                  ArrayAdapter<StopSearch.Stop> adapter) {
+        if (line == null || line.isEmpty()) {
+            return;
+        }
+        for (StopSearch.Stop stop : results) {
+            if (directions.containsKey(stop.code)) {
+                continue;
+            }
+            executor.execute(() -> {
+                try {
+                    ProviderResult result = liveProvider.fetch(stop.code, line);
+                    for (Arrival arrival : result.arrivals) {
+                        if (arrival.destination != null
+                                && !arrival.destination.isEmpty()) {
+                            directions.put(stop.code, localizedName(
+                                    arrival.destination,
+                                    arrival.destinationEn));
+                            runOnUiThread(adapter::notifyDataSetChanged);
+                            break;
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // Direction is a hint, never a blocker.
+                }
+            });
+        }
+    }
+
+    private void searchStops(String query, String typedLine, int generation,
+                             int[] searchGeneration,
                              List<StopSearch.Stop> suggestions,
                              ArrayAdapter<StopSearch.Stop> adapter,
-                             ListView listView, TextView statusView) {
+                             ListView listView, TextView statusView,
+                             Map<String, String> directions) {
         statusView.setText(cachedStops == null
                 ? R.string.loading_stops : R.string.searching);
         statusView.setVisibility(View.VISIBLE);
@@ -1260,6 +1380,8 @@ public class MainActivity extends AppCompatActivity {
                         statusView.setVisibility(View.VISIBLE);
                     } else {
                         statusView.setVisibility(View.GONE);
+                        enrichDirections(results, typedLine, directions,
+                                adapter);
                     }
                 });
             } catch (Exception e) {

@@ -13,4 +13,12 @@
     <color name="theme_lcd_bg">#FF455944</color>
     <color name="theme_lcd_text">#FF121412</color>
     <color name="theme_dark_bg">#FF10131C</color>
+    <!-- Regular-dark palette: same sign hues, brightness pulled down
+         so nothing glares against the dark background. -->
+    <color name="theme_dark_sign">#FFC7B458</color>
+    <color name="theme_dark_blue">#FF2E4A7A</color>
+    <color name="theme_dark_head">#FFD9DDE6</color>
+    <color name="theme_dark_live">#FF2F9E63</color>
+    <color name="theme_dark_text">#FF1A1A1A</color>
+    <color name="theme_dark_on_blue">#FFE3E7F0</color>
 </resources>

@@ -68,4 +68,6 @@
     <string name="text_size_large">Large text</string>
     <string name="menu_sound">Sound</string>
     <string name="update_sound">Sound when times change</string>
+    <string name="towards">Towards</string>
+    <string name="map">Map</string>
 </resources>
