@@ -1202,7 +1202,7 @@ public class MainActivity extends AppCompatActivity {
                         row.addView(texts);
                         if (stop.hasLocation()) {
                             Button mapButton = new Button(MainActivity.this);
-                            mapButton.setText("\uD83D\uDCCD " + getString(R.string.map));
+                            mapButton.setText(getString(R.string.map));
                             mapButton.setTypeface(dialogFont);
                             mapButton.setTextSize(16);
                             mapButton.setFocusable(false);

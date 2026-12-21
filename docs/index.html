@@ -443,7 +443,7 @@ $('#stopInput').addEventListener('input',e=>{
       const typedLine=($('#linesInput').value.split(',')[0]||'').trim().replace(/\s+/g,'');
       box.innerHTML=hits.map(s=>{
         const sub=s.city||''; // no street: slash-derived street was misleading
-        const map=(s.lat&&s.lon)?' <button type="button" class="maplink" data-map="'+s.lat+','+s.lon+'">📍 '+t().map+'</button>':'';
+        const map=(s.lat&&s.lon)?' <button type="button" class="maplink" data-map="'+s.lat+','+s.lon+'">'+t().map+'</button>':'';
         return '<div data-code="'+s.code+'" data-name="'+esc(s.name)+'">'
         +esc(s.name)+' · '+s.code+map
         +'<div class="suggsub" data-dir="'+s.code+'" data-base="'+esc(sub)+'">'
