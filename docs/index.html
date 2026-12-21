@@ -185,8 +185,12 @@ async function liveArrivals(sign){
   return {name:nameOf(j.stop_info&&j.stop_info.name),arrivals:out};
 }
 const STRIDE='https://open-bus-stride-api.hasadna.org.il';
+function cleanDest(d){if(!d)return '';let x=String(d).split('/')[0];
+  x=x.replace(/-[^-]*-#\d+$/,'').replace(/-#\d+$/,'').replace(/-\d+$/,'').trim();
+  const parts=x.split(' · ').map(v=>v.trim()).filter(Boolean);
+  return [...new Set(parts)].join(' · ')}
 function destFromLong(long,dir){if(!long)return '';const p=long.split('<->');
-  return (p.length===2?(dir==='1'?p[1]:p[0]):long).replace(/-\d+$/,'').trim()}
+  return cleanDest(p.length===2?(dir==='1'?p[1]:p[0]):long)}
 async function planned(sign,fromMs,toMs,limit){
   const all=[];
   for(const line of sign.lines){
@@ -340,25 +344,26 @@ $('#addbtn').onclick=()=>{
   $('#sugg').style.display='none';$('#addDlg').showModal();
 };
 $('#cancelAdd').onclick=()=>$('#addDlg').close();
-let searchTimer;
+let searchTimer,searchGen=0;const dirCache=new Map();
 $('#stopInput').addEventListener('input',e=>{
   chosenStop=null;clearTimeout(searchTimer);
-  const q=e.target.value.trim(),box=$('#sugg');
+  const q=e.target.value.trim(),box=$('#sugg'),gen=++searchGen;
   if(q.length<2||/^\d+$/.test(q)){box.style.display='none';return}
   box.style.display='block';box.innerHTML='<div>'+t().searching+'</div>';
   searchTimer=setTimeout(async()=>{
     try{
-      const stops=await loadStops();
+      const stops=await loadStops();if(gen!==searchGen)return;
       const words=q.split(/\s+/);
       const hits=stops.filter(s=>words.every(w=>(s.name+' '+s.city).includes(w))).slice(0,8);
       const typedLine=($('#linesInput').value.split(',')[0]||'').trim().replace(/\s+/g,'');
       box.innerHTML=hits.map(s=>{
         const street=s.name.includes('/')?s.name.split('/').slice(1).join('/').trim():'';
         const sub=[s.city,street].filter(Boolean).join(' · ');
-        const map=(s.lat&&s.lon)?' <a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">'+t().map+'</a>':'';
+        const map=(s.lat&&s.lon)?' <a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">📍 '+t().map+'</a>':'';
         return '<div data-code="'+s.code+'" data-name="'+esc(s.name)+'">'
         +esc(s.name)+' · '+s.code+map
-        +'<div class="suggsub" data-dir="'+s.code+'">'+esc(sub)+'</div></div>'}).join('')
+        +'<div class="suggsub" data-dir="'+s.code+'" data-base="'+esc(sub)+'">'
+        +esc(sub+(dirCache.get(s.code+'|'+typedLine)?(sub?' · ':'')+t().towards+' '+dirCache.get(s.code+'|'+typedLine):''))+'</div></div>'}).join('')
         ||'<div>'+t().noTrips+'</div>';
       box.querySelectorAll('div[data-code]').forEach(d=>d.onclick=e=>{
         if(e.target.closest('a'))return;
@@ -366,15 +371,23 @@ $('#stopInput').addEventListener('input',e=>{
         $('#stopInput').value=d.dataset.name+' · '+d.dataset.code;
         box.style.display='none'});
       if(typedLine)hits.forEach(async s=>{
+        const key=s.code+'|'+typedLine;
+        if(dirCache.has(key))return; // already shown above, instantly
         try{
           let dest='';
           const live=await liveArrivals({stop:s.code,lines:[typedLine]}).catch(()=>null);
-          if(live&&live.arrivals.length)dest=live.arrivals[0].dest;
-          if(!dest){const p=await planned({stop:s.code,lines:[typedLine]},Date.now()-60000,Date.now()+36*3600e3,5);
-            if(p.length)dest=p[0].dest}
+          if(live&&live.arrivals.length)dest=cleanDest(live.arrivals[0].dest);
+          if(!dest){ // planned fallback is slow: cap the wait, one row
+            const p=await Promise.race([
+              planned({stop:s.code,lines:[typedLine]},Date.now()-60000,Date.now()+12*3600e3,1),
+              new Promise(r=>setTimeout(()=>r([]),4000))]).catch(()=>[]);
+            if(p.length)dest=cleanDest(p[0].dest)}
           if(!dest)return;
+          dirCache.set(key,dest);
+          if(gen!==searchGen)return; // stale search must not append again
           const el=box.querySelector('[data-dir="'+s.code+'"]');
-          if(el)el.textContent=(el.textContent?el.textContent+' · ':'')+t().towards+' '+dest;
+          if(el){const base=el.dataset.base||'';
+            el.textContent=(base?base+' · ':'')+t().towards+' '+dest}
         }catch(e){}
       });
     }catch(err){box.innerHTML='<div>'+t().err+'</div>'}

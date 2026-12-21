@@ -116,6 +116,12 @@ public class MainActivity extends AppCompatActivity {
     private List<SignData> signDataList = new ArrayList<>();
     private SignAdapter adapter;
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
+    // Suggestion directions: wide pool + cache shared across dialog
+    // openings, so a direction shows at once the second time.
+    private final ExecutorService directionExecutor =
+            Executors.newFixedThreadPool(8);
+    private static final ConcurrentHashMap<String, String>
+            directionCache = new ConcurrentHashMap<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final CompositeArrivalsProvider liveProvider = new CompositeArrivalsProvider();
     private volatile List<StopSearch.Stop> cachedStops;
@@ -1140,7 +1146,7 @@ public class MainActivity extends AppCompatActivity {
         List<StopSearch.Stop> suggestions = new ArrayList<>();
         // Direction of the typed line at each suggested stop, filled
         // in asynchronously; key is stop code + line.
-        Map<String, String> directions = new ConcurrentHashMap<>();
+        Map<String, String> directions = directionCache;
         ArrayAdapter<StopSearch.Stop> suggestionsAdapter =
                 new ArrayAdapter<StopSearch.Stop>(this,
                         android.R.layout.simple_list_item_1, suggestions) {
@@ -1170,7 +1176,7 @@ public class MainActivity extends AppCompatActivity {
                         SignAdapter.applySignFonts(title);
                         texts.addView(title);
                         String sub = suggestionSubText(stop,
-                                directions.get(stop.code));
+                                directions.get(stop.code + "|" + currentTypedLine(etLineNumber)));
                         if (!sub.isEmpty()) {
                             TextView subView = new TextView(MainActivity.this);
                             subView.setTypeface(dialogFont);
@@ -1184,7 +1190,7 @@ public class MainActivity extends AppCompatActivity {
                         row.addView(texts);
                         if (stop.hasLocation()) {
                             Button mapButton = new Button(MainActivity.this);
-                            mapButton.setText(R.string.map);
+                            mapButton.setText("\uD83D\uDCCD " + getString(R.string.map));
                             mapButton.setTypeface(dialogFont);
                             mapButton.setTextSize(16);
                             mapButton.setFocusable(false);
@@ -1317,6 +1323,24 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private static String currentTypedLine(EditText field) {
+        List<String> lines = SignData.parseLinesInput(
+                field.getText().toString());
+        return lines.isEmpty() ? "" : lines.get(0);
+    }
+
+    /** Clean destination: no /disembarking, no -city-#n codes. */
+    static String cleanDestination(String dest) {
+        if (dest == null) {
+            return "";
+        }
+        String clean = dest.split("/")[0].trim();
+        clean = clean.replaceAll("-[^-]*-#\\d+$", "")
+                .replaceAll("-#\\d+$", "")
+                .replaceAll("-\\d+$", "").trim();
+        return clean;
+    }
+
     /**
      * Fills in the direction (destination) of the typed line at each
      * suggested stop, so duplicate stop names can be told apart.
@@ -1330,18 +1354,18 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         for (StopSearch.Stop stop : results) {
-            if (directions.containsKey(stop.code)) {
-                continue;
+            String key = stop.code + "|" + line;
+            if (directions.containsKey(key)) {
+                continue; // cached: already shown, no wait
             }
-            executor.execute(() -> {
+            directionExecutor.execute(() -> {
                 try {
                     ProviderResult result = liveProvider.fetch(stop.code, line);
                     for (Arrival arrival : result.arrivals) {
-                        if (arrival.destination != null
-                                && !arrival.destination.isEmpty()) {
-                            directions.put(stop.code, localizedName(
-                                    arrival.destination,
-                                    arrival.destinationEn));
+                        String dest = cleanDestination(localizedName(
+                                arrival.destination, arrival.destinationEn));
+                        if (!dest.isEmpty()) {
+                            directions.put(key, dest);
                             runOnUiThread(adapter::notifyDataSetChanged);
                             break;
                         }
