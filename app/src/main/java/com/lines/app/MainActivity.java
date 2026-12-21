@@ -255,6 +255,7 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         int themeId = safeInt(prefs, KEY_THEME, R.style.Theme_Lines);
         if (themeId != R.style.Theme_Lines
+                && themeId != R.style.Theme_Lines_Dark
                 && themeId != R.style.Theme_Lines_Orange
                 && themeId != R.style.Theme_Lines_LCD) {
             // Stored resource ids can go stale across builds; a
@@ -301,9 +302,10 @@ public class MainActivity extends AppCompatActivity {
         // current choice is marked. Tapping outside closes it
         // (DrawerLayout scrim), as does the close button.
         int[] themeOptionIds = {R.id.theme_default_option,
-                R.id.theme_orange_option, R.id.theme_lcd_option};
-        int[] themeIds = {R.style.Theme_Lines, R.style.Theme_Lines_Orange,
-                R.style.Theme_Lines_LCD};
+                R.id.theme_dark_option, R.id.theme_orange_option,
+                R.id.theme_lcd_option};
+        int[] themeIds = {R.style.Theme_Lines, R.style.Theme_Lines_Dark,
+                R.style.Theme_Lines_Orange, R.style.Theme_Lines_LCD};
         for (int i = 0; i < themeOptionIds.length; i++) {
             TextView option = findViewById(themeOptionIds[i]);
             option.setTypeface(SignAdapter.hebrewTypeface(this));

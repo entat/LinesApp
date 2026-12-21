@@ -26,6 +26,7 @@
     <string name="select_theme">Select Theme</string>
     <string name="select_language">Select Language</string>
     <string name="theme_default">Default</string>
+    <string name="theme_dark">Regular dark</string>
     <string name="theme_orange">Orange</string>
     <string name="theme_lcd">LCD</string>
     <string name="add_sign_button">Add a new sign</string>

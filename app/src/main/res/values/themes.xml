@@ -50,4 +50,21 @@
         <item name="signFontFamily">@font/lcd</item>
         <item name="menuButtonIcon">@drawable/ic_menu_lcd</item>
     </style>
+
+    <!-- Regular sign colors on a dark background. Defined identically in
+         values and values-night so no attribute is missing in either mode. -->
+    <style name="Theme.Lines.Dark" parent="Theme.Lines">
+        <item name="colorPrimary">@color/theme_dark_bg</item>
+        <item name="android:windowBackground">@color/theme_dark_bg</item>
+        <item name="signCardFirst">@color/yellow</item>
+        <item name="signCardSecond">@color/blue</item>
+        <item name="signCardThird">@color/white</item>
+        <item name="signCardText">@color/black</item>
+        <item name="signCardTextLine">@color/green</item>
+        <item name="signCardTextSquare">@color/white</item>
+        <item name="signVerticalDivider">@color/white</item>
+        <item name="signFontFamily">@font/default_font</item>
+        <item name="signMainRowCompactText">false</item>
+        <item name="menuButtonIcon">@drawable/ic_app_logo</item>
+    </style>
 </resources>

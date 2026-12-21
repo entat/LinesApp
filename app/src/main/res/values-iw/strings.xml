@@ -26,6 +26,7 @@
     <string name="select_theme">בחירת ערכת נושא</string>
     <string name="select_language">בחירת שפה</string>
     <string name="theme_default">רגילה</string>
+    <string name="theme_dark">רגילה כהה</string>
     <string name="theme_orange">כתומה</string>
     <string name="theme_lcd">LCD</string>
     <string name="add_sign_button">הוסף שלט חדש</string>

@@ -12,4 +12,5 @@
 
     <color name="theme_lcd_bg">#FF455944</color>
     <color name="theme_lcd_text">#FF121412</color>
+    <color name="theme_dark_bg">#FF10131C</color>
 </resources>

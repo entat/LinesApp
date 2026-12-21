@@ -248,6 +248,29 @@
             android:background="?attr/signCardText" />
 
         <TextView
+            android:id="@+id/theme_dark_option"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:gravity="center_vertical|start"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="@string/theme_dark"
+            android:textSize="18sp"
+            android:textColor="?attr/signCardText"
+            android:fontFamily="?attr/signFontFamily" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="14dp"
+            android:alpha="0.3"
+            android:background="?attr/signCardText" />
+
+        <TextView
             android:id="@+id/theme_orange_option"
             android:layout_width="match_parent"
             android:layout_height="48dp"
