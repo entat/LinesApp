@@ -70,7 +70,9 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 @media (prefers-reduced-motion:reduce){.thinking .sq{animation:none;opacity:.6}}
 .suggsub{font-size:17px;opacity:.75;padding:0!important;border:none!important}
 .maplink{font-size:17px;font-weight:700;background:none;border:none;cursor:pointer;color:inherit;font-family:inherit}
-.mapframe{width:100%;height:220px;border:3px solid #111;margin-top:6px}
+.mapwrap{position:relative;width:100%;max-width:100%;height:220px;border:3px solid #111;margin-top:6px;overflow:hidden;touch-action:none;background:#e8e8e0;cursor:grab}
+.mapwrap canvas{display:block;width:100%;height:100%}
+.maphint{font-size:15px;opacity:.75;padding:4px 2px 0!important;border:none!important}
 .sugg div{padding:8px 10px;font-size:22px;border-bottom:1px solid #999;cursor:pointer}
 .btnrow{display:flex;gap:10px;margin-top:16px}
 .btnrow button{flex:1;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;cursor:pointer;background:var(--accent);color:#fff}
@@ -136,7 +138,7 @@ const STR={
   stop:'מספר תחנה או שם תחנה',doAdd:'הוסף',cancel:'ביטול',last:'האחרון הלילה',
   inMin:m=>'בעוד '+m+' דקות',now:'עכשיו',noTrips:'אין נסיעות קרובות',loading:'טוען…',
   err:'מקור הנתונים לא זמין · הקש על השלט לנסות שוב',updated:'עודכן עכשיו',
-  lastGone:'האחרון כבר יצא',tomorrow:'מחר',searching:'מחפש תחנות…',towards:'לכיוון',map:'מפה',stopNo:'מס׳ ',
+  lastGone:'האחרון כבר יצא',tomorrow:'מחר',searching:'מחפש תחנות…',towards:'לכיוון',map:'מפה',mapHint:'גרור להזזה, צבוט או גלגל להגדלה, לחץ על הסיכה לבחירת התחנה',stopNo:'מס׳ ',
   foot:'זמנים חיים · נקודה מלאה = חי · חלולה = לוח זמנים',del:'מחק',up:'▲',down:'▼',
   days:['יום ראשון','יום שני','יום שלישי','יום רביעי','יום חמישי','יום שישי','שבת']},
  en:{add:'+ Add a sign',settings:'Settings',themes:'Themes',lang:'Language',close:'Close',
@@ -144,7 +146,7 @@ const STR={
   stop:'Stop number or stop name',doAdd:'Add',cancel:'Cancel',last:'Last tonight',
   inMin:m=>'in '+m+' min',now:'now',noTrips:'No upcoming trips',loading:'Loading…',
   err:'Data source unavailable · tap sign to retry',updated:'Updated now',
-  lastGone:'Last one already left',tomorrow:'tomorrow',searching:'Searching stops…',towards:'Towards',map:'Map',stopNo:'No. ',
+  lastGone:'Last one already left',tomorrow:'tomorrow',searching:'Searching stops…',towards:'Towards',map:'Map',mapHint:'Drag to move, pinch or scroll to zoom, tap the pin to choose this stop',stopNo:'No. ',
   foot:'Live times · filled dot = live · hollow = timetable',del:'Delete',up:'▲',down:'▼',
   days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']}
 };
@@ -352,6 +354,82 @@ $('#addbtn').onclick=()=>{
 };
 $('#cancelAdd').onclick=()=>$('#addDlg').close();
 let searchTimer,searchGen=0;const dirCache=new Map();
+
+/* Interactive embedded map: OSM tiles on canvas, drag/pinch/wheel,
+   tap the pin to choose the stop. Stays inside its card. */
+function tileXY(lat,lon,z){const n=2**z;return[(lon+180)/360*n,
+  (1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*n]}
+function makeStopMap(s,onPin){
+  const wrap=document.createElement('div');wrap.className='mapwrap';
+  const cv=document.createElement('canvas');wrap.appendChild(cv);
+  const hint=document.createElement('div');hint.className='maphint';hint.textContent=t().mapHint;
+  let zoom=16;let[cx,cy]=tileXY(s.lat,s.lon,zoom);
+  const cache=new Map();
+  function tile(z,x,y){const k=z+'/'+x+'/'+y;let im=cache.get(k);
+    if(!im){im=new Image();im.crossOrigin='anonymous';
+      im.onload=()=>draw();im.src='https://tile.openstreetmap.org/'+k+'.png';cache.set(k,im)}
+    return im}
+  function pinPos(w,h){const z=Math.floor(zoom),sc=2**(zoom-z);
+    const[px,py]=tileXY(s.lat,s.lon,z);
+    return[w/2+(px-cx*2**(z-zoom))*256*sc,h/2+(py-cy*2**(z-zoom))*256*sc]}
+  function draw(){const r=wrap.getBoundingClientRect();if(!r.width)return;
+    const dpr=window.devicePixelRatio||1;
+    cv.width=r.width*dpr;cv.height=r.height*dpr;
+    const g=cv.getContext('2d');g.scale(dpr,dpr);
+    g.fillStyle='#e8e8e0';g.fillRect(0,0,r.width,r.height);
+    const z=Math.floor(zoom),sc=2**(zoom-z),dt=256*sc;
+    const ccx=cx*2**(z-zoom),ccy=cy*2**(z-zoom),max=2**z-1;
+    for(let tx=Math.floor(ccx-r.width/2/dt);tx<=Math.floor(ccx+r.width/2/dt);tx++)
+     for(let ty=Math.floor(ccy-r.height/2/dt);ty<=Math.floor(ccy+r.height/2/dt);ty++){
+      if(ty<0||ty>max)continue;
+      const wx=((tx%(max+1))+max+1)%(max+1),im=tile(z,wx,ty);
+      if(im.complete&&im.naturalWidth)
+        g.drawImage(im,r.width/2+(tx-ccx)*dt,r.height/2+(ty-ccy)*dt,dt,dt)}
+    const[px,py]=pinPos(r.width,r.height);
+    g.beginPath();g.moveTo(px-9,py-19);g.lineTo(px+9,py-19);g.lineTo(px,py);g.closePath();
+    g.fillStyle='#c81e1e';g.fill();g.lineWidth=3;g.strokeStyle='#fff';g.stroke();
+    g.beginPath();g.arc(px,py-28,15,0,7);g.fillStyle='#c81e1e';g.fill();g.stroke();
+    g.beginPath();g.arc(px,py-28,6,0,7);g.fillStyle='#fff';g.fill();
+    g.fillStyle='rgba(40,40,40,.85)';g.font='11px sans-serif';
+    g.fillText('© OpenStreetMap',r.width-92,r.height-6)}
+  function zoomBy(d,fx,fy){const r=wrap.getBoundingClientRect();
+    const nz=Math.max(13,Math.min(19,zoom+d));if(nz===zoom)return;
+    const wb=256*2**zoom,frx=cx/2**zoom+(fx-r.width/2)/wb,fry=cy/2**zoom+(fy-r.height/2)/wb;
+    zoom=nz;const wa=256*2**zoom;
+    cx=frx*2**zoom-(fx-r.width/2)*2**zoom/wa;
+    cy=fry*2**zoom-(fy-r.height/2)*2**zoom/wa;draw()}
+  const pointers=new Map();let downAt=null,downPos=null,pinchD=0;
+  wrap.addEventListener('pointerdown',e=>{wrap.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId,[e.offsetX,e.offsetY]);
+    if(pointers.size===1){downAt=Date.now();downPos=[e.offsetX,e.offsetY]}
+    if(pointers.size===2){const p=[...pointers.values()];
+      pinchD=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])}});
+  wrap.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;
+    const prev=pointers.get(e.pointerId);
+    pointers.set(e.pointerId,[e.offsetX,e.offsetY]);
+    if(pointers.size===1){cx-=(e.offsetX-prev[0])/256;cy-=(e.offsetY-prev[1])/256;draw()}
+    else if(pointers.size===2){const p=[...pointers.values()];
+      const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);
+      if(pinchD>0)zoomBy(Math.log2(d/pinchD),(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2);
+      pinchD=d}});
+  function endPointer(e){const wasSingle=pointers.size===1;
+    pointers.delete(e.pointerId);
+    if(wasSingle&&downPos&&Date.now()-downAt<400
+      &&Math.hypot(e.offsetX-downPos[0],e.offsetY-downPos[1])<8){
+      const r=wrap.getBoundingClientRect(),[px,py]=pinPos(r.width,r.height);
+      if(Math.hypot(e.offsetX-px,e.offsetY-(py-28))<=32
+        ||Math.hypot(e.offsetX-px,e.offsetY-py)<=26)onPin()}
+    downPos=null}
+  wrap.addEventListener('pointerup',endPointer);
+  wrap.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);downPos=null});
+  wrap.addEventListener('wheel',e=>{e.preventDefault();
+    zoomBy(e.deltaY<0?0.5:-0.5,e.offsetX,e.offsetY)},{passive:false});
+  wrap.addEventListener('dblclick',e=>zoomBy(1,e.offsetX,e.offsetY));
+  wrap.addEventListener('click',e=>e.stopPropagation());
+  requestAnimationFrame(draw);
+  const holder=document.createElement('div');holder.append(wrap,hint);
+  return holder;
+}
 $('#stopInput').addEventListener('input',e=>{
   chosenStop=null;clearTimeout(searchTimer);
   const q=e.target.value.trim(),box=$('#sugg'),gen=++searchGen;
@@ -374,17 +452,16 @@ $('#stopInput').addEventListener('input',e=>{
       box.querySelectorAll('button[data-map]').forEach(b=>b.onclick=e=>{
         e.stopPropagation();
         const row=b.closest('div[data-code]');
-        const old=row.querySelector('iframe.mapframe');
-        if(old){old.remove();return}
-        const [lat,lon]=b.dataset.map.split(',').map(Number),d=0.004;
-        const f=document.createElement('iframe');
-        f.className='mapframe';f.loading='lazy';f.title=t().map;
-        f.src='https://www.openstreetmap.org/export/embed.html?bbox='
-          +(lon-d)+','+(lat-d)+','+(lon+d)+','+(lat+d)
-          +'&layer=mapnik&marker='+lat+','+lon;
-        row.appendChild(f)});
+        const old=row.querySelector('.mapwrap');
+        if(old){old.parentElement.remove();return}
+        const [lat,lon]=b.dataset.map.split(',').map(Number);
+        const stop={code:row.dataset.code,name:row.dataset.name,lat,lon};
+        row.appendChild(makeStopMap(stop,()=>{
+          chosenStop={code:stop.code,name:stop.name};
+          $('#stopInput').value=stop.name+' · '+stop.code;
+          box.style.display='none'}))});
       box.querySelectorAll('div[data-code]').forEach(d=>d.onclick=e=>{
-        if(e.target.closest('button,iframe'))return;
+        if(e.target.closest('button,.mapwrap'))return;
         chosenStop={code:d.dataset.code,name:d.dataset.name};
         $('#stopInput').value=d.dataset.name+' · '+d.dataset.code;
         box.style.display='none'});

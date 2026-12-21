@@ -1147,6 +1147,18 @@ public class MainActivity extends AppCompatActivity {
         // Direction of the typed line at each suggested stop, filled
         // in asynchronously; key is stop code + line.
         Map<String, String> directions = directionCache;
+        boolean[] applyingSelection = {false};
+        // Choosing a stop, from the suggestion row or from tapping
+        // the pin on its map: fill the code, close the list.
+        java.util.function.Consumer<StopSearch.Stop> selectStop = stop -> {
+            applyingSelection[0] = true;
+            etStationNumber.setText(stop.code);
+            etStationNumber.setSelection(stop.code.length());
+            applyingSelection[0] = false;
+            lvSuggestions.setVisibility(View.GONE);
+            tvStatus.setText(localizedName(stop.name, null) + (stop.city == null || stop.city.isEmpty() ? "" : " · " + localizedName(stop.city, null))); SignAdapter.applySignFonts(tvStatus);
+            tvStatus.setVisibility(View.VISIBLE);
+        };
         ArrayAdapter<StopSearch.Stop> suggestionsAdapter =
                 new ArrayAdapter<StopSearch.Stop>(this,
                         android.R.layout.simple_list_item_1, suggestions) {
@@ -1194,7 +1206,8 @@ public class MainActivity extends AppCompatActivity {
                             mapButton.setTypeface(dialogFont);
                             mapButton.setTextSize(16);
                             mapButton.setFocusable(false);
-                            mapButton.setOnClickListener(v -> openStopMap(stop));
+                            mapButton.setOnClickListener(v -> openStopMap(stop,
+                                    () -> selectStop.accept(stop)));
                             row.addView(mapButton);
                         }
                         return row;
@@ -1204,19 +1217,10 @@ public class MainActivity extends AppCompatActivity {
 
         // Generation counter: stale search results never overwrite newer ones.
         int[] searchGeneration = {0};
-        boolean[] applyingSelection = {false};
         Runnable[] pendingSearch = {null};
 
-        lvSuggestions.setOnItemClickListener((parent, view, position, id) -> {
-            StopSearch.Stop stop = suggestions.get(position);
-            applyingSelection[0] = true;
-            etStationNumber.setText(stop.code);
-            etStationNumber.setSelection(stop.code.length());
-            applyingSelection[0] = false;
-            lvSuggestions.setVisibility(View.GONE);
-            tvStatus.setText(localizedName(stop.name, null) + (stop.city == null || stop.city.isEmpty() ? "" : " · " + localizedName(stop.city, null))); SignAdapter.applySignFonts(tvStatus);
-            tvStatus.setVisibility(View.VISIBLE);
-        });
+        lvSuggestions.setOnItemClickListener((parent, view, position, id) ->
+                selectStop.accept(suggestions.get(position)));
 
         etStationNumber.addTextChangedListener(new TextWatcher() {
             @Override
@@ -1308,54 +1312,60 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * Small embedded map inside the app: OpenStreetMap tiles stitched
+     * Small embedded map inside the app: OpenStreetMap tiles drawn
      * in code with the stop pinned, no key and no external site.
-     * The old WebView embed stayed blank white because that page
-     * needs JavaScript, which a plain WebView has off by default.
-     * Closing returns to choosing a stop.
+     * Drag to move, pinch or double-tap to zoom; tapping the pin
+     * chooses the stop exactly like tapping its suggestion row.
+     * The map is padded inside the card and clips to its bounds,
+     * so it never spills past the card edges.
      */
-    private void openStopMap(StopSearch.Stop stop) {
+    private void openStopMap(StopSearch.Stop stop, Runnable onPinTap) {
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (12 * density);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        layout.setPadding(pad, pad, pad, pad);
         TextView title = new TextView(this);
         title.setText(localizedName(stop.name, null) + " · " + stop.code);
         title.setTextSize(20);
         title.setTypeface(SignAdapter.hebrewTypeface(this));
-        int pad = (int) (12 * getResources().getDisplayMetrics().density);
-        title.setPadding(pad, pad, pad, pad / 2);
+        title.setPadding(0, 0, 0, pad / 2);
         layout.addView(title);
-        android.widget.ImageView map = new android.widget.ImageView(this);
-        int mapPx = (int) (320 * getResources().getDisplayMetrics().density);
-        map.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, mapPx));
-        map.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        android.app.Dialog[] holder = new android.app.Dialog[1];
+        TileMapView map = new TileMapView(this, stop.lat, stop.lon, () -> {
+            holder[0].dismiss();
+            if (onPinTap != null) {
+                onPinTap.run();
+            }
+        });
+        int mapPx = (int) (240 * density);
+        LinearLayout.LayoutParams mapParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, mapPx);
+        map.setLayoutParams(mapParams);
+        android.graphics.drawable.GradientDrawable mapFrame =
+                new android.graphics.drawable.GradientDrawable();
+        mapFrame.setStroke((int) (3 * density),
+                SignDialog.color(this, R.attr.signCardText));
+        map.setBackground(mapFrame);
         map.setContentDescription(
                 localizedName(stop.name, null) + " · " + stop.code);
         layout.addView(map);
-        TextView status = new TextView(this);
-        status.setText(R.string.map_loading);
-        status.setTypeface(SignAdapter.hebrewTypeface(this));
-        status.setPadding(pad, pad / 2, pad, pad / 2);
-        layout.addView(status);
-        android.app.Dialog[] holder = new android.app.Dialog[1];
+        TextView hint = new TextView(this);
+        hint.setText(R.string.map_hint);
+        hint.setTypeface(SignAdapter.hebrewTypeface(this));
+        hint.setTextSize(15);
+        hint.setPadding(0, pad / 2, 0, pad / 2);
+        SignAdapter.applySignFonts(hint);
+        layout.addView(hint);
         Button close = new Button(this);
         close.setText(R.string.cancel);
         close.setTypeface(SignAdapter.hebrewTypeface(this));
         close.setOnClickListener(v -> holder[0].dismiss());
         layout.addView(close);
         holder[0] = SignDialog.wrap(this, layout);
-        executor.execute(() -> {
-            android.graphics.Bitmap bitmap =
-                    TileMap.render(stop.lat, stop.lon);
-            runOnUiThread(() -> {
-                if (bitmap != null) {
-                    map.setImageBitmap(bitmap);
-                    status.setVisibility(View.GONE);
-                } else {
-                    status.setText(R.string.map_unavailable);
-                }
-            });
-        });
     }
 
     private static String currentTypedLine(EditText field) {

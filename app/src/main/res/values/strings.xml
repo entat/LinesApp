@@ -72,4 +72,5 @@
     <string name="map">Map</string>
     <string name="map_loading">Loading map…</string>
     <string name="map_unavailable">Map unavailable, check the connection</string>
+    <string name="map_hint">Drag to move, pinch to zoom, tap the pin to choose this stop</string>
 </resources>
