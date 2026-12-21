@@ -16,7 +16,7 @@
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#1b3a8f;--sign:#ffd400;--ink:#111;--accent:#1b3a8f;--live:#0a7a28;--head:#fff;--font:'Karantina','Heebo',sans-serif}
-body[data-theme=dark]{--bg:#10131c;--sign:#ffd400;--ink:#111;--accent:#1b3a8f;--live:#0a7a28;--head:#fff}
+body[data-theme=dark]{--bg:#10131c;--sign:#c7b458;--ink:#1a1a1a;--accent:#2e4a7a;--live:#2f9e63;--head:#d9dde6}
 body[data-theme=dot]{--bg:#141414;--sign:#1c1c1c;--ink:#ff8c1a;--accent:#ff8c1a;--live:#ff8c1a;--head:#1c1c1c;--font:'Handjet','Heebo',monospace}
 body[data-theme=lcd]{--bg:#2e4638;--sign:#9db89a;--ink:#12241a;--accent:#12241a;--live:#12241a;--head:#9db89a;--font:'Handjet','Heebo',monospace}
 html,body{margin:0;padding:0}
@@ -62,6 +62,8 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .dlg label{display:block;font-size:22px;font-weight:700;margin:10px 0 4px}
 .dlg input{width:100%;font-family:inherit;font-size:26px;padding:8px;border:3px solid #000;background:#fff;color:#111}
 .sugg{border:3px solid #000;border-top:none;background:#fff;color:#111;max-height:220px;overflow:auto;display:none}
+.suggsub{font-size:17px;opacity:.75;padding:0!important;border:none!important}
+.maplink{font-size:17px;font-weight:700}
 .sugg div{padding:8px 10px;font-size:22px;border-bottom:1px solid #999;cursor:pointer}
 .btnrow{display:flex;gap:10px;margin-top:16px}
 .btnrow button{flex:1;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;cursor:pointer;background:var(--accent);color:#fff}
@@ -74,6 +76,10 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .opt.sel::after{content:' ✓'}
 .signtools{display:flex;gap:6px}
 .signtools button{background:transparent;border:2px solid currentColor;color:inherit;font-family:inherit;font-size:17px;padding:0 8px;cursor:pointer}
+body[data-theme=dark] header{color:#d9dde6}
+body[data-theme=dark] .linebox,body[data-theme=dark] .lastbtn,body[data-theme=dark] .btnrow button{color:#e3e7f0}
+body[data-theme=dark] .dlg input,body[data-theme=dark] .sugg{background:#d9dde6;color:#1a1a1a}
+body[data-theme=dark] footer{color:#d9dde6}
 footer{color:#fff;text-align:center;font-size:18px;opacity:.85;margin-top:18px}
 body[data-theme=dot] footer{color:var(--ink)}
 </style>
@@ -123,7 +129,7 @@ const STR={
   stop:'מספר תחנה או שם תחנה',doAdd:'הוסף',cancel:'ביטול',last:'האחרון הלילה',
   inMin:m=>'בעוד '+m+' דקות',now:'עכשיו',noTrips:'אין נסיעות קרובות',loading:'טוען…',
   err:'מקור הנתונים לא זמין · הקש על השלט לנסות שוב',updated:'עודכן עכשיו',
-  lastGone:'האחרון כבר יצא',tomorrow:'מחר',searching:'מחפש תחנות…',stopNo:'מס׳ ',
+  lastGone:'האחרון כבר יצא',tomorrow:'מחר',searching:'מחפש תחנות…',towards:'לכיוון',map:'מפה',stopNo:'מס׳ ',
   foot:'זמנים חיים · נקודה מלאה = חי · חלולה = לוח זמנים',del:'מחק',up:'▲',down:'▼',
   days:['יום ראשון','יום שני','יום שלישי','יום רביעי','יום חמישי','יום שישי','שבת']},
  en:{add:'+ Add a sign',settings:'Settings',themes:'Themes',lang:'Language',close:'Close',
@@ -131,7 +137,7 @@ const STR={
   stop:'Stop number or stop name',doAdd:'Add',cancel:'Cancel',last:'Last tonight',
   inMin:m=>'in '+m+' min',now:'now',noTrips:'No upcoming trips',loading:'Loading…',
   err:'Data source unavailable · tap sign to retry',updated:'Updated now',
-  lastGone:'Last one already left',tomorrow:'tomorrow',searching:'Searching stops…',stopNo:'No. ',
+  lastGone:'Last one already left',tomorrow:'tomorrow',searching:'Searching stops…',towards:'Towards',map:'Map',stopNo:'No. ',
   foot:'Live times · filled dot = live · hollow = timetable',del:'Delete',up:'▲',down:'▼',
   days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']}
 };
@@ -323,7 +329,7 @@ async function loadStops(){
   }
   const seen=new Set();stopsCache=[];
   for(const r of all){if(r.code==null||seen.has(r.code))continue;seen.add(r.code);
-    stopsCache.push({code:String(r.code),name:r.name||'',city:r.city||''})}
+    stopsCache.push({code:String(r.code),name:r.name||'',city:r.city||'',lat:r.lat||0,lon:r.lon||0})}
   return stopsCache;
 }
 $('#addbtn').onclick=()=>{
@@ -345,13 +351,32 @@ $('#stopInput').addEventListener('input',e=>{
       const stops=await loadStops();
       const words=q.split(/\s+/);
       const hits=stops.filter(s=>words.every(w=>(s.name+' '+s.city).includes(w))).slice(0,8);
-      box.innerHTML=hits.map(s=>'<div data-code="'+s.code+'" data-name="'+esc(s.name)+'">'
-        +esc(s.name)+(s.city?' · '+esc(s.city):'')+' · '+s.code+'</div>').join('')
+      const typedLine=($('#linesInput').value.split(',')[0]||'').trim().replace(/\s+/g,'');
+      box.innerHTML=hits.map(s=>{
+        const street=s.name.includes('/')?s.name.split('/').slice(1).join('/').trim():'';
+        const sub=[s.city,street].filter(Boolean).join(' · ');
+        const map=(s.lat&&s.lon)?' <a class="maplink" target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat='+s.lat+'&mlon='+s.lon+'#map=17/'+s.lat+'/'+s.lon+'">'+t().map+'</a>':'';
+        return '<div data-code="'+s.code+'" data-name="'+esc(s.name)+'">'
+        +esc(s.name)+' · '+s.code+map
+        +'<div class="suggsub" data-dir="'+s.code+'">'+esc(sub)+'</div></div>'}).join('')
         ||'<div>'+t().noTrips+'</div>';
-      box.querySelectorAll('div[data-code]').forEach(d=>d.onclick=()=>{
+      box.querySelectorAll('div[data-code]').forEach(d=>d.onclick=e=>{
+        if(e.target.closest('a'))return;
         chosenStop={code:d.dataset.code,name:d.dataset.name};
         $('#stopInput').value=d.dataset.name+' · '+d.dataset.code;
         box.style.display='none'});
+      if(typedLine)hits.forEach(async s=>{
+        try{
+          let dest='';
+          const live=await liveArrivals({stop:s.code,lines:[typedLine]}).catch(()=>null);
+          if(live&&live.arrivals.length)dest=live.arrivals[0].dest;
+          if(!dest){const p=await planned({stop:s.code,lines:[typedLine]},Date.now()-60000,Date.now()+36*3600e3,5);
+            if(p.length)dest=p[0].dest}
+          if(!dest)return;
+          const el=box.querySelector('[data-dir="'+s.code+'"]');
+          if(el)el.textContent=(el.textContent?el.textContent+' · ':'')+t().towards+' '+dest;
+        }catch(e){}
+      });
     }catch(err){box.innerHTML='<div>'+t().err+'</div>'}
   },350);
 });
