@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menu button, orange dot-matrix theme. Same shape and size as the default menu button,
+     colours matched to the theme. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FF8345"
+        android:pathData="M11,6h26a5,5 0 0 1 5,5v26a5,5 0 0 1 -5,5H11a5,5 0 0 1 -5,-5V11a5,5 0 0 1 5,-5z" />
+    <path
+        android:fillColor="#1B1D21"
+        android:pathData="M11.5,9.5h25a2.5,2.5 0 0 1 2.5,2.5v24a2.5,2.5 0 0 1 -2.5,2.5h-25A2.5,2.5 0 0 1 9,36V12a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <path
+        android:fillColor="#FF8345"
+        android:pathData="M14,16h20v4H14z M14,22h20v4H14z M14,28h20v4H14z" />
+</vector>

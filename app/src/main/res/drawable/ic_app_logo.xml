@@ -1,17 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Menu button as a miniature bus-stop sign, matching the launcher
+     logo: yellow plate with a blue frame and three blue bars that
+     read as a menu. Perfectly centred in the viewport with no pole
+     or other marks below it, so it sits straight in the toolbar. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="100dp"
+    android:width="40dp"
     android:height="40dp"
-    android:viewportWidth="100"
-    android:viewportHeight="40">
-    <!-- Retro Pixel/Matrix Style -->
-
-    <!-- Top Line (Yellow) -->
-    <path android:fillColor="#F1E601" android:pathData="M10,8h6v6h-6z M18,8h6v6h-6z M26,8h6v6h-6z M34,8h6v6h-6z M42,8h6v6h-6z" />
-
-    <!-- Middle Line (White) -->
-    <path android:fillColor="#FFFFFF" android:pathData="M10,17h6v6h-6z M18,17h6v6h-6z M26,17h6v6h-6z M34,17h6v6h-6z M42,17h6v6h-6z M50,17h6v6h-6z M58,17h6v6h-6z M66,17h6v6h-6z" />
-
-    <!-- Bottom Line (Green) -->
-    <path android:fillColor="#18894F" android:pathData="M10,26h6v6h-6z M18,26h6v6h-6z M26,26h6v6h-6z" />
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Blue frame, centred: 6..42 on both axes -->
+    <path
+        android:fillColor="#1B4F9C"
+        android:pathData="M11,6h26a5,5 0 0 1 5,5v26a5,5 0 0 1 -5,5H11a5,5 0 0 1 -5,-5V11a5,5 0 0 1 5,-5z" />
+    <!-- Yellow plate -->
+    <path
+        android:fillColor="#F7D117"
+        android:pathData="M11.5,9.5h25a2.5,2.5 0 0 1 2.5,2.5v24a2.5,2.5 0 0 1 -2.5,2.5h-25A2.5,2.5 0 0 1 9,36V12a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <!-- Gloss sheen, 2000s style -->
+    <path
+        android:fillColor="#55FFFFFF"
+        android:pathData="M11.5,9.5h25a2.5,2.5 0 0 1 2.5,2.5v5c-10,2.6 -20,2.6 -30,0V12a2.5,2.5 0 0 1 2.5,-2.5z" />
+    <!-- Three menu bars, centred on 24 -->
+    <path
+        android:fillColor="#1B4F9C"
+        android:pathData="M14,16h20v4H14z M14,22h20v4H14z M14,28h20v4H14z" />
 </vector>

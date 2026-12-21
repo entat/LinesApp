@@ -1,0 +1,22 @@
+[
+  {
+    "id": 5944403411,
+    "arrival_time": "2026-12-20T13:02:48+00:00",
+    "gtfs_stop__code": 40001,
+    "gtfs_stop__name": "אמפיתאטרון",
+    "gtfs_route__route_short_name": "80",
+    "gtfs_route__route_long_name": "ת. רכבת בנימינה/הטחנה-בנימינה גבעת עדה<->מסוף רכבת קיסריה פרדס חנה/הורדה-פרדס חנה כרכור-10",
+    "gtfs_route__route_direction": "1",
+    "gtfs_route__agency_name": "קווים"
+  },
+  {
+    "id": 5944403278,
+    "arrival_time": "2026-12-20T14:32:48+00:00",
+    "gtfs_stop__code": 40001,
+    "gtfs_stop__name": "אמפיתאטרון",
+    "gtfs_route__route_short_name": "80",
+    "gtfs_route__route_long_name": "ת. רכבת בנימינה/הטחנה-בנימינה גבעת עדה<->מסוף רכבת קיסריה פרדס חנה/הורדה-פרדס חנה כרכור-10",
+    "gtfs_route__route_direction": "1",
+    "gtfs_route__agency_name": "קווים"
+  }
+]

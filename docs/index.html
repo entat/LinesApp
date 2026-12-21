@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lines">
+<meta name="theme-color" content="#1b3a8f">
+<title>Lines · שלטי תחנה</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='36' fill='%231b3a8f'/%3E%3Crect x='18' y='34' width='144' height='112' fill='%23ffd400' stroke='%23000' stroke-width='8'/%3E%3Crect x='18' y='34' width='58' height='112' fill='%231b3a8f'/%3E%3Ctext x='47' y='108' font-size='52' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3E39%3C/text%3E%3Crect x='88' y='58' width='58' height='14' fill='%23000'/%3E%3Crect x='88' y='88' width='58' height='14' fill='%23000'/%3E%3Crect x='88' y='118' width='40' height='14' fill='%23000'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23ffd400'/%3E%3Crect width='38' height='100' fill='%231b3a8f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&family=Handjet:wght@500;800&family=Heebo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#1b3a8f;--sign:#ffd400;--ink:#111;--accent:#1b3a8f;--live:#0a7a28;--head:#fff;--font:'Karantina','Heebo',sans-serif}
+body[data-theme=dark]{--bg:#10131c;--sign:#ffd400;--ink:#111;--accent:#1b3a8f;--live:#0a7a28;--head:#fff}
+body[data-theme=dot]{--bg:#141414;--sign:#1c1c1c;--ink:#ff8c1a;--accent:#ff8c1a;--live:#ff8c1a;--head:#1c1c1c;--font:'Handjet','Heebo',monospace}
+body[data-theme=lcd]{--bg:#2e4638;--sign:#9db89a;--ink:#12241a;--accent:#12241a;--live:#12241a;--head:#9db89a;--font:'Handjet','Heebo',monospace}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);min-height:100dvh;padding:env(safe-area-inset-top) 10px calc(24px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;padding:12px 2px;color:#fff}
+body[data-theme=dot] header{color:var(--ink)}
+body[data-theme=lcd] header{color:#e8f2e4}
+#clock{font-size:52px;font-weight:700;line-height:1;flex:1;text-align:center;letter-spacing:1px}
+#day{font-size:20px;opacity:.9}
+.iconbtn{background:var(--sign);color:var(--ink);border:3px solid #000;width:48px;height:48px;font-size:24px;font-family:inherit;cursor:pointer;flex:none}
+body[data-theme=dot] .iconbtn{border-color:var(--accent)}
+#appname{font-size:26px;font-weight:700;cursor:pointer;user-select:none}
+.sign{background:var(--sign);border:4px solid #000;margin:0 0 16px;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+body[data-theme=dot] .sign{border-color:var(--accent)}
+.signhead{display:flex;border-bottom:4px solid #000;background:var(--head)}
+body[data-theme=dot] .signhead{border-color:var(--accent)}
+.linebox{background:var(--accent);color:#fff;font-size:34px;font-weight:700;padding:6px 14px;text-align:center;line-height:1.05;min-width:84px}
+body[data-theme=dot] .linebox{background:#000;color:var(--ink)}
+body[data-theme=lcd] .linebox{background:#12241a;color:#cfe6c8}
+.stopinfo{flex:1;padding:6px 12px;font-size:30px;font-weight:700;line-height:1.1}
+.stopinfo small{display:block;font-size:20px;font-weight:400}
+.row{padding:8px 14px;border-bottom:3px solid #000}
+body[data-theme=dot] .row{border-color:var(--accent)}
+.row:last-of-type{border-bottom:none}
+.main{font-size:38px;font-weight:700;line-height:1.05;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.main .live{color:var(--live)}
+body[data-theme=dot] .main .dim,body[data-theme=lcd] .main .dim{opacity:.55}
+.sub{font-size:21px;opacity:.85}
+.dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:currentColor;vertical-align:middle}
+.dot.hollow{background:transparent;border:3px solid currentColor;width:8px;height:8px}
+.status{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;font-size:19px;border-top:3px solid #000}
+body[data-theme=dot] .status{border-color:var(--accent)}
+.lastbtn{background:var(--accent);color:#fff;border:3px solid #000;font-family:inherit;font-size:20px;font-weight:700;padding:3px 14px;cursor:pointer}
+body[data-theme=dot] .lastbtn{background:#000;color:var(--ink);border-color:var(--accent)}
+.lastrow{padding:8px 14px;font-size:26px;font-weight:700;display:none}
+.msg{padding:16px 14px;font-size:28px;font-weight:700}
+#addbtn{width:100%;background:var(--sign);border:4px solid #000;font-family:inherit;font-size:28px;font-weight:700;padding:10px;cursor:pointer;color:var(--ink)}
+body[data-theme=dot] #addbtn{border-color:var(--accent)}
+dialog{border:4px solid #000;background:var(--sign);color:var(--ink);font-family:var(--font);width:min(94vw,440px);padding:0}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.dlg{padding:16px}
+.dlg h2{margin:0 0 12px;font-size:34px}
+.dlg label{display:block;font-size:22px;font-weight:700;margin:10px 0 4px}
+.dlg input{width:100%;font-family:inherit;font-size:26px;padding:8px;border:3px solid #000;background:#fff;color:#111}
+.sugg{border:3px solid #000;border-top:none;background:#fff;color:#111;max-height:220px;overflow:auto;display:none}
+.sugg div{padding:8px 10px;font-size:22px;border-bottom:1px solid #999;cursor:pointer}
+.btnrow{display:flex;gap:10px;margin-top:16px}
+.btnrow button{flex:1;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;cursor:pointer;background:var(--accent);color:#fff}
+.btnrow button.ghost{background:transparent;color:var(--ink)}
+#settings{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;z-index:20}
+#panel{position:absolute;top:0;inset-inline-start:0;height:100%;width:min(78vw,340px);background:var(--sign);border-inline-end:4px solid #000;padding:18px;overflow:auto}
+#panel h2{font-size:36px;margin:0 0 6px}
+#panel h3{font-size:26px;margin:18px 0 6px;border-top:3px solid #000;padding-top:12px}
+.opt{display:block;width:100%;text-align:start;background:transparent;border:none;border-bottom:1px solid rgba(0,0,0,.4);font-family:inherit;font-size:26px;font-weight:700;padding:8px 2px;cursor:pointer;color:var(--ink)}
+.opt.sel::after{content:' ✓'}
+.signtools{display:flex;gap:6px}
+.signtools button{background:transparent;border:2px solid currentColor;color:inherit;font-family:inherit;font-size:17px;padding:0 8px;cursor:pointer}
+footer{color:#fff;text-align:center;font-size:18px;opacity:.85;margin-top:18px}
+body[data-theme=dot] footer{color:var(--ink)}
+</style>
+</head>
+<body data-theme="yellow">
+<header>
+  <button class="iconbtn" id="burger" aria-label="menu">☰</button>
+  <div id="clock">--:--<div id="day"></div></div>
+  <div id="appname">Lines</div>
+</header>
+<main id="signs"></main>
+<button id="addbtn"></button>
+<footer id="foot"></footer>
+
+<div id="settings"><div id="panel">
+  <h2 id="setTitle"></h2>
+  <h3 id="themeTitle"></h3>
+  <button class="opt" data-theme="yellow"></button>
+  <button class="opt" data-theme="dark"></button>
+  <button class="opt" data-theme="dot"></button>
+  <button class="opt" data-theme="lcd"></button>
+  <h3 id="langTitle"></h3>
+  <button class="opt" data-lang="he">עברית</button>
+  <button class="opt" data-lang="en">English</button>
+  <div class="btnrow"><button class="ghost" id="closeSettings"></button></div>
+</div></div>
+
+<dialog id="addDlg"><div class="dlg">
+  <h2 id="addTitle"></h2>
+  <label id="linesLabel"></label>
+  <input id="linesInput" inputmode="text" placeholder="39, 39א">
+  <label id="stopLabel"></label>
+  <input id="stopInput" autocomplete="off">
+  <div class="sugg" id="sugg"></div>
+  <div class="btnrow">
+    <button id="doAdd"></button>
+    <button class="ghost" id="cancelAdd"></button>
+  </div>
+</div></dialog>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const STR={
+ he:{add:'+ הוסף שלט חדש',settings:'הגדרות',themes:'ערכות נושא',lang:'שפה',close:'סגירה',
+  tYellow:'רגילה',tDark:'רגילה כהה',tDot:'כתומה',tLcd:'LCD',addTitle:'שלט חדש',lines:'קווים (מופרדים בפסיק)',
+  stop:'מספר תחנה או שם תחנה',doAdd:'הוסף',cancel:'ביטול',last:'האחרון הלילה',
+  inMin:m=>'בעוד '+m+' דקות',now:'עכשיו',noTrips:'אין נסיעות קרובות',loading:'טוען…',
+  err:'מקור הנתונים לא זמין · הקש על השלט לנסות שוב',updated:'עודכן עכשיו',
+  lastGone:'האחרון כבר יצא',tomorrow:'מחר',searching:'מחפש תחנות…',stopNo:'מס׳ ',
+  foot:'זמנים חיים · נקודה מלאה = חי · חלולה = לוח זמנים',del:'מחק',up:'▲',down:'▼',
+  days:['יום ראשון','יום שני','יום שלישי','יום רביעי','יום חמישי','יום שישי','שבת']},
+ en:{add:'+ Add a sign',settings:'Settings',themes:'Themes',lang:'Language',close:'Close',
+  tYellow:'Regular',tDark:'Regular dark',tDot:'Orange',tLcd:'LCD',addTitle:'New sign',lines:'Lines (comma separated)',
+  stop:'Stop number or stop name',doAdd:'Add',cancel:'Cancel',last:'Last tonight',
+  inMin:m=>'in '+m+' min',now:'now',noTrips:'No upcoming trips',loading:'Loading…',
+  err:'Data source unavailable · tap sign to retry',updated:'Updated now',
+  lastGone:'Last one already left',tomorrow:'tomorrow',searching:'Searching stops…',stopNo:'No. ',
+  foot:'Live times · filled dot = live · hollow = timetable',del:'Delete',up:'▲',down:'▼',
+  days:['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']}
+};
+let lang=localStorage.getItem('lines.lang')||'he';
+let theme=localStorage.getItem('lines.theme')||'yellow';
+let signs=[]; try{signs=JSON.parse(localStorage.getItem('lines.signs')||'[]')}catch(e){signs=[]}
+if(!signs.length) signs=[{stop:'9895',lines:['39','39א'],name:''}];
+const t=()=>STR[lang];
+const save=()=>{localStorage.setItem('lines.signs',JSON.stringify(signs));
+ localStorage.setItem('lines.lang',lang);localStorage.setItem('lines.theme',theme)};
+const fmt=ms=>new Date(ms).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Jerusalem'});
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function fetchJson(url,opts){
+  // curlbus sends no CORS headers, so browsers need a public proxy;
+  // Stride answers browsers directly. Try direct first, then proxies.
+  const attempts=[url,
+    'https://corsproxy.link/?url='+encodeURIComponent(url),
+    'https://api.allorigins.win/raw?url='+encodeURIComponent(url)];
+  let lastErr;
+  for(const u of attempts){
+    try{const r=await fetch(u,opts);if(!r.ok)throw new Error(r.status);
+      return await r.json()}catch(e){lastErr=e}
+  }
+  throw lastErr||new Error('net');
+}
+function nameOf(o){if(!o)return '';if(typeof o==='string')return o;
+  return (lang==='en'?(o.EN||o.HE):(o.HE||o.EN))||''}
+async function liveArrivals(sign){
+  const j=await fetchJson('https://curlbus.app/'+encodeURIComponent(sign.stop),
+    {headers:{Accept:'application/json'}});
+  if(j.errors&&j.errors.length)throw new Error(j.errors[0]);
+  const visits=(j.visits&&j.visits[sign.stop])||[];
+  const out=[];
+  for(const v of visits){
+    if(!sign.lines.some(l=>l.toLowerCase()===String(v.line_name).toLowerCase()))continue;
+    const eta=Date.parse(String(v.eta).replace(' ','T'));
+    if(!eta)continue;
+    const si=v.static_info||{},route=si.route||{};
+    out.push({line:v.line_name,eta,live:true,
+      dest:nameOf(route.destination&&route.destination.name)||nameOf(si.headsign),
+      oper:nameOf(si.agency&&si.agency.name),
+      cancelled:!!(v.cancelled||v.cancellation)});
+  }
+  return {name:nameOf(j.stop_info&&j.stop_info.name),arrivals:out};
+}
+const STRIDE='https://open-bus-stride-api.hasadna.org.il';
+function destFromLong(long,dir){if(!long)return '';const p=long.split('<->');
+  return (p.length===2?(dir==='1'?p[1]:p[0]):long).replace(/-\d+$/,'').trim()}
+async function planned(sign,fromMs,toMs,limit){
+  const all=[];
+  for(const line of sign.lines){
+    const u=STRIDE+'/gtfs_ride_stops/list?gtfs_stop__code='+encodeURIComponent(sign.stop)
+      +'&gtfs_route__route_short_name='+encodeURIComponent(line)
+      +'&arrival_time_from='+encodeURIComponent(new Date(fromMs).toISOString())
+      +'&arrival_time_to='+encodeURIComponent(new Date(toMs).toISOString())
+      +'&limit='+(limit||20)+'&order_by='+encodeURIComponent('arrival_time asc');
+    const rows=await fetchJson(u);
+    for(const r of rows)all.push({line,eta:Date.parse(r.arrival_time),live:false,
+      dest:destFromLong(r.gtfs_route__route_long_name,r.gtfs_route__route_direction),
+      oper:r.gtfs_route__agency_name||'',name:r.gtfs_stop__name});
+  }
+  return all.filter(a=>a.eta).sort((a,b)=>a.eta-b.eta);
+}
+async function refreshSign(sign,el){
+  const body=el.querySelector('.body'),status=el.querySelector('.statustext');
+  try{
+    let res=await liveArrivals(sign).catch(()=>null);
+    let arr=res?res.arrivals.filter(a=>a.eta>Date.now()-90000):[];
+    if(res&&res.name){sign.name=res.name;save()}
+    if(!arr.length){
+      const p=await planned(sign,Date.now()-60000,Date.now()+36*3600e3,20);
+      if(p.length&&p[0].name&&!sign.name){sign.name=p[0].name;save()}
+      arr=p;
+    }
+    arr=arr.sort((a,b)=>a.eta-b.eta).slice(0,5);
+    renderHead(sign,el);
+    if(!arr.length){body.innerHTML='<div class="msg">'+t().noTrips+'</div>'}
+    else body.innerHTML=arr.map(a=>{
+      const mins=Math.max(0,Math.round((a.eta-Date.now())/60000));
+      const multi=sign.lines.length>1;
+      return '<div class="row"><div class="main '+(a.live?'':'')+'">'
+        +(multi?'<span>'+esc(a.line)+'</span><span>·</span>':'')
+        +'<span class="'+(a.live?'live':'dim')+'">'+fmt(a.eta)+'</span><span>·</span>'
+        +'<span class="'+(a.live?'live':'dim')+'">'+(mins===0?t().now:t().inMin(mins))+'</span></div>'
+        +'<div class="sub"><span class="dot'+(a.live?'':' hollow')+'"></span> '
+        +esc((a.dest||'').split('/')[0])+(a.oper?' · '+esc(a.oper):'')
+        +(a.cancelled?' · ✕':'')+'</div></div>'}).join('');
+    status.textContent=t().updated;
+  }catch(e){
+    body.innerHTML='<div class="msg">'+t().err+'</div>';status.textContent='';
+  }
+}
+function renderHead(sign,el){
+  el.querySelector('.linebox').innerHTML=sign.lines.map(esc).join('<br>');
+  el.querySelector('.stopinfo').innerHTML=esc(sign.name||'')
+    +'<small>'+t().stopNo+esc(sign.stop)+'</small>';
+}
+function serviceDayStart(ms){
+  const d=new Date(new Date(ms).toLocaleString('en-US',{timeZone:'Asia/Jerusalem'}));
+  if(d.getHours()<4)d.setDate(d.getDate()-1);
+  d.setHours(4,0,0,0);
+  // convert Jerusalem wall time back approximately via offset of now
+  const off=Date.now()-new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Jerusalem'})).getTime();
+  return d.getTime()+off;
+}
+async function toggleLast(sign,el){
+  const box=el.querySelector('.lastrow');
+  if(box.style.display==='block'){box.style.display='none';return}
+  box.style.display='block';box.textContent=t().loading;
+  try{
+    const start=serviceDayStart(Date.now());
+    let rows=await planned(sign,start,start+24*3600e3,500);
+    if(!rows.length)rows=await planned(sign,start-7*86400e3,start-6*86400e3,500)
+      .then(r=>r.map(a=>({...a,eta:a.eta+7*86400e3})));
+    const byLine={};
+    for(const a of rows)if(!byLine[a.line]||a.eta>byLine[a.line].eta)byLine[a.line]=a;
+    const lasts=Object.values(byLine);
+    box.innerHTML=lasts.length?lasts.map(a=>
+      esc(a.line)+' · '+fmt(a.eta)+(a.eta<Date.now()?' · '+t().lastGone:'')
+      +(a.dest?' · '+esc(a.dest.split('/')[0]):'')).join('<br>'):t().noTrips;
+  }catch(e){box.textContent=t().err}
+}
+function render(){
+  document.documentElement.lang=lang;
+  document.documentElement.dir=lang==='he'?'rtl':'ltr';
+  document.body.dataset.theme=theme;
+  $('#addbtn').textContent=t().add;$('#foot').textContent=t().foot;
+  $('#setTitle').textContent=t().settings;$('#themeTitle').textContent=t().themes;
+  $('#langTitle').textContent=t().lang;$('#closeSettings').textContent=t().close;
+  document.querySelector('[data-theme=yellow]').textContent=t().tYellow;
+  document.querySelector('[data-theme=dark]').textContent=t().tDark;
+  document.querySelector('[data-theme=dot]').textContent=t().tDot;
+  document.querySelector('[data-theme=lcd]').textContent=t().tLcd;
+  document.querySelectorAll('#panel .opt').forEach(b=>{
+    b.classList.toggle('sel',b.dataset.theme===theme||b.dataset.lang===lang)});
+  const wrap=$('#signs');wrap.innerHTML='';
+  signs.forEach((sign,i)=>{
+    const el=document.createElement('section');el.className='sign';
+    el.innerHTML='<div class="signhead"><div class="linebox"></div><div class="stopinfo"></div></div>'
+      +'<div class="body"><div class="msg">'+t().loading+'</div></div>'
+      +'<div class="lastrow"></div>'
+      +'<div class="status"><button class="lastbtn">'+t().last+'</button>'
+      +'<span class="statustext"></span><span class="signtools">'
+      +'<button data-act="up">'+t().up+'</button><button data-act="down">'+t().down+'</button>'
+      +'<button data-act="del">'+t().del+'</button></span></div>';
+    renderHead(sign,el);
+    el.addEventListener('click',e=>{
+      if(e.target.closest('button'))return;refreshSign(sign,el)});
+    el.querySelector('.lastbtn').onclick=()=>toggleLast(sign,el);
+    el.querySelectorAll('.signtools button').forEach(b=>b.onclick=()=>{
+      const a=b.dataset.act;
+      if(a==='del')signs.splice(i,1);
+      if(a==='up'&&i>0)[signs[i-1],signs[i]]=[signs[i],signs[i-1]];
+      if(a==='down'&&i<signs.length-1)[signs[i+1],signs[i]]=[signs[i],signs[i+1]];
+      save();render()});
+    wrap.appendChild(el);
+    refreshSign(sign,el);
+  });
+  save();
+}
+function tick(){
+  const now=new Date();
+  $('#clock').firstChild.textContent=now.toLocaleTimeString('he-IL',
+    {hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Jerusalem'});
+  const d=new Date(now.toLocaleString('en-US',{timeZone:'Asia/Jerusalem'}));
+  $('#day').textContent=t().days[d.getDay()]+' '+d.getDate()+'.'+(d.getMonth()+1);
+}
+setInterval(tick,1000);
+setInterval(()=>{document.querySelectorAll('.sign').forEach((el,i)=>signs[i]&&refreshSign(signs[i],el))},30000);
+$('#burger').onclick=()=>{$('#settings').style.display='block'};
+$('#settings').onclick=e=>{if(e.target.id==='settings'||e.target.id==='closeSettings')
+  $('#settings').style.display='none'};
+document.querySelectorAll('#panel .opt').forEach(b=>b.onclick=()=>{
+  if(b.dataset.theme)theme=b.dataset.theme;
+  if(b.dataset.lang)lang=b.dataset.lang;
+  render();tick()});
+/* add sign + stop search */
+let stopsCache=null,chosenStop=null;
+async function loadStops(){
+  if(stopsCache)return stopsCache;
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
+  const tomorrow=new Date(Date.now()+86400e3).toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
+  let all=[];
+  for(let off=0;off<40000;off+=10000){
+    const rows=await fetchJson(STRIDE+'/gtfs_stops/list?date_from='+today+'&date_to='+tomorrow
+      +'&limit=10000&offset='+off);
+    all=all.concat(rows);if(rows.length<10000)break;
+  }
+  const seen=new Set();stopsCache=[];
+  for(const r of all){if(r.code==null||seen.has(r.code))continue;seen.add(r.code);
+    stopsCache.push({code:String(r.code),name:r.name||'',city:r.city||''})}
+  return stopsCache;
+}
+$('#addbtn').onclick=()=>{
+  $('#addTitle').textContent=t().addTitle;$('#linesLabel').textContent=t().lines;
+  $('#stopLabel').textContent=t().stop;$('#doAdd').textContent=t().doAdd;
+  $('#cancelAdd').textContent=t().cancel;
+  $('#linesInput').value='';$('#stopInput').value='';chosenStop=null;
+  $('#sugg').style.display='none';$('#addDlg').showModal();
+};
+$('#cancelAdd').onclick=()=>$('#addDlg').close();
+let searchTimer;
+$('#stopInput').addEventListener('input',e=>{
+  chosenStop=null;clearTimeout(searchTimer);
+  const q=e.target.value.trim(),box=$('#sugg');
+  if(q.length<2||/^\d+$/.test(q)){box.style.display='none';return}
+  box.style.display='block';box.innerHTML='<div>'+t().searching+'</div>';
+  searchTimer=setTimeout(async()=>{
+    try{
+      const stops=await loadStops();
+      const words=q.split(/\s+/);
+      const hits=stops.filter(s=>words.every(w=>(s.name+' '+s.city).includes(w))).slice(0,8);
+      box.innerHTML=hits.map(s=>'<div data-code="'+s.code+'" data-name="'+esc(s.name)+'">'
+        +esc(s.name)+(s.city?' · '+esc(s.city):'')+' · '+s.code+'</div>').join('')
+        ||'<div>'+t().noTrips+'</div>';
+      box.querySelectorAll('div[data-code]').forEach(d=>d.onclick=()=>{
+        chosenStop={code:d.dataset.code,name:d.dataset.name};
+        $('#stopInput').value=d.dataset.name+' · '+d.dataset.code;
+        box.style.display='none'});
+    }catch(err){box.innerHTML='<div>'+t().err+'</div>'}
+  },350);
+});
+$('#doAdd').onclick=()=>{
+  const lines=$('#linesInput').value.split(',')
+    .map(s=>s.trim().replace(/\s+/g,'')).filter(Boolean);
+  const raw=$('#stopInput').value.trim();
+  const stop=chosenStop?chosenStop.code:(raw.match(/\d{3,6}/)||[])[0];
+  if(!lines.length||!stop)return;
+  signs.push({stop,lines,name:chosenStop?chosenStop.name:''});
+  save();$('#addDlg').close();render();
+};
+/* duck easter egg: 10 taps on Lines */
+let taps=0;
+$('#appname').onclick=()=>{if(++taps>=10){taps=0;
+  const d=document.createElement('div');
+  d.textContent='🦆';d.style.cssText='position:fixed;inset:0;display:grid;place-items:center;'
+    +'font-size:160px;z-index:50;background:rgba(0,0,0,.25)';
+  d.onclick=()=>d.remove();document.body.appendChild(d);
+  d.animate([{transform:'translateY(0)'},{transform:'translateY(-60px)'},{transform:'translateY(0)'}],
+    {duration:500,iterations:8});
+  setTimeout(()=>d.remove(),4500)}};
+render();tick();
+</script>
+</body>
+</html>
