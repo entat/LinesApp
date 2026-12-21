@@ -16,6 +16,7 @@
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#1b3a8f;--sign:#ffd400;--ink:#111;--accent:#1b3a8f;--live:#0a7a28;--head:#fff;--font:'Karantina','Heebo',sans-serif}
+body[data-theme=dark]{--bg:#10131c;--sign:#ffd400;--ink:#111;--accent:#1b3a8f;--live:#0a7a28;--head:#fff}
 body[data-theme=dot]{--bg:#141414;--sign:#1c1c1c;--ink:#ff8c1a;--accent:#ff8c1a;--live:#ff8c1a;--head:#1c1c1c;--font:'Handjet','Heebo',monospace}
 body[data-theme=lcd]{--bg:#2e4638;--sign:#9db89a;--ink:#12241a;--accent:#12241a;--live:#12241a;--head:#9db89a;--font:'Handjet','Heebo',monospace}
 html,body{margin:0;padding:0}
@@ -91,6 +92,7 @@ body[data-theme=dot] footer{color:var(--ink)}
   <h2 id="setTitle"></h2>
   <h3 id="themeTitle"></h3>
   <button class="opt" data-theme="yellow"></button>
+  <button class="opt" data-theme="dark"></button>
   <button class="opt" data-theme="dot"></button>
   <button class="opt" data-theme="lcd"></button>
   <h3 id="langTitle"></h3>
@@ -117,7 +119,7 @@ body[data-theme=dot] footer{color:var(--ink)}
 const $=s=>document.querySelector(s);
 const STR={
  he:{add:'+ הוסף שלט חדש',settings:'הגדרות',themes:'ערכות נושא',lang:'שפה',close:'סגירה',
-  tYellow:'רגילה',tDot:'כתומה',tLcd:'LCD',addTitle:'שלט חדש',lines:'קווים (מופרדים בפסיק)',
+  tYellow:'רגילה',tDark:'רגילה כהה',tDot:'כתומה',tLcd:'LCD',addTitle:'שלט חדש',lines:'קווים (מופרדים בפסיק)',
   stop:'מספר תחנה או שם תחנה',doAdd:'הוסף',cancel:'ביטול',last:'האחרון הלילה',
   inMin:m=>'בעוד '+m+' דקות',now:'עכשיו',noTrips:'אין נסיעות קרובות',loading:'טוען…',
   err:'מקור הנתונים לא זמין · הקש על השלט לנסות שוב',updated:'עודכן עכשיו',
@@ -125,7 +127,7 @@ const STR={
   foot:'זמנים חיים · נקודה מלאה = חי · חלולה = לוח זמנים',del:'מחק',up:'▲',down:'▼',
   days:['יום ראשון','יום שני','יום שלישי','יום רביעי','יום חמישי','יום שישי','שבת']},
  en:{add:'+ Add a sign',settings:'Settings',themes:'Themes',lang:'Language',close:'Close',
-  tYellow:'Regular',tDot:'Orange',tLcd:'LCD',addTitle:'New sign',lines:'Lines (comma separated)',
+  tYellow:'Regular',tDark:'Regular dark',tDot:'Orange',tLcd:'LCD',addTitle:'New sign',lines:'Lines (comma separated)',
   stop:'Stop number or stop name',doAdd:'Add',cancel:'Cancel',last:'Last tonight',
   inMin:m=>'in '+m+' min',now:'now',noTrips:'No upcoming trips',loading:'Loading…',
   err:'Data source unavailable · tap sign to retry',updated:'Updated now',
@@ -261,6 +263,7 @@ function render(){
   $('#setTitle').textContent=t().settings;$('#themeTitle').textContent=t().themes;
   $('#langTitle').textContent=t().lang;$('#closeSettings').textContent=t().close;
   document.querySelector('[data-theme=yellow]').textContent=t().tYellow;
+  document.querySelector('[data-theme=dark]').textContent=t().tDark;
   document.querySelector('[data-theme=dot]').textContent=t().tDot;
   document.querySelector('[data-theme=lcd]').textContent=t().tLcd;
   document.querySelectorAll('#panel .opt').forEach(b=>{
