@@ -431,7 +431,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     private static String emptyText(SignData sign, String language) {
         boolean hebrew = "he".equals(language);
         boolean spanish = "es".equals(language);
-        switch (sign.state) {
+        switch (sign.state == null ? SignData.State.LOADING : sign.state) {
             case ERROR:
                 // Say what failed; never dress a failed check up as
                 // "no departures".
@@ -455,7 +455,7 @@ public class SignAdapter extends RecyclerView.Adapter<SignAdapter.SignViewHolder
     static String statusText(SignData sign, long now, String language) {
         boolean hebrew = "he".equals(language);
         boolean spanish = "es".equals(language);
-        switch (sign.state) {
+        switch (sign.state == null ? SignData.State.LOADING : sign.state) {
             case LOADING:
                 String updating = hebrew ? "מעדכן…"
                         : spanish ? "Actualizando…" : "Updating…";

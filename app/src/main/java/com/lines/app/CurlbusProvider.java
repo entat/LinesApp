@@ -49,7 +49,10 @@ public class CurlbusProvider implements ArrivalsProvider {
 
         JsonElement errors = root.get("errors");
         if (errors != null && errors.isJsonArray() && errors.getAsJsonArray().size() > 0) {
-            String message = errors.getAsJsonArray().get(0).getAsString();
+            String message = asString(errors.getAsJsonArray().get(0));
+            if (message == null) {
+                message = "Live source error";
+            }
             boolean invalid = message.toLowerCase(Locale.US).contains("invalid stop");
             throw new ProviderException(message.trim(), invalid);
         }
@@ -189,6 +192,11 @@ public class CurlbusProvider implements ArrivalsProvider {
     }
 
     private static String asString(JsonElement element) {
-        return element != null && element.isJsonPrimitive() ? element.getAsString() : null;
+        try {
+            return element != null && element.isJsonPrimitive()
+                    ? element.getAsString() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }

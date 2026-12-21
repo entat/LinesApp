@@ -66,6 +66,46 @@ public class MainActivity extends AppCompatActivity {
     private static final int DEFAULT_ALERT_MINUTES = 5;
     private static final long REFRESH_INTERVAL_MS = 30_000;
 
+    // Saved values from older builds can carry a different type;
+    // a ClassCastException here used to kill launch outright.
+    // Every preference read goes through these and falls back.
+    private static String safeString(SharedPreferences prefs,
+                                     String key, String fallback) {
+        try {
+            String value = prefs.getString(key, fallback);
+            return value == null ? fallback : value;
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private static int safeInt(SharedPreferences prefs,
+                               String key, int fallback) {
+        try {
+            return prefs.getInt(key, fallback);
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private static long safeLong(SharedPreferences prefs,
+                                 String key, long fallback) {
+        try {
+            return prefs.getLong(key, fallback);
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private static boolean safeBoolean(SharedPreferences prefs,
+                                       String key, boolean fallback) {
+        try {
+            return prefs.getBoolean(key, fallback);
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
     // Initialized up front: onResume can run even when onCreate
     // returned early for a language change, before loadData().
     private List<SignData> signDataList = new ArrayList<>();
@@ -98,12 +138,16 @@ public class MainActivity extends AppCompatActivity {
         lastAppNameTapMillis = now;
         if (++appNameTaps >= 10) {
             appNameTaps = 0;
-            EasterEgg.show(this);
+            try {
+                EasterEgg.show(this);
+            } catch (RuntimeException ignored) {
+            }
         }
     }
     private final Runnable clockRunnable = new Runnable() {
         @Override
         public void run() {
+          try {
             java.time.ZonedDateTime now = java.time.ZonedDateTime.now(
                     java.time.ZoneId.of("Asia/Jerusalem"));
             String time = String.format(Locale.US, "%02d:%02d",
@@ -116,11 +160,16 @@ public class MainActivity extends AppCompatActivity {
                 headerClock.setText(time);
                 Locale locale = new Locale(languageCode(MainActivity.this));
                 TextView headerDate = findViewById(R.id.headerDate);
+                if (headerDate != null) {
                 headerDate.setText(now.format(
                         java.time.format.DateTimeFormatter
                                 .ofPattern("EEEE d.M", locale)));
                 SignAdapter.applySignFonts(headerDate);
+                }
             }
+          } catch (RuntimeException ignored) {
+            // The clock must never take the board down.
+          }
             handler.postDelayed(this, 10_000);
         }
     };
@@ -157,18 +206,30 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean applyChosenLanguage() {
-        String language = normalizeLanguage(
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                        .getString(KEY_LANGUAGE, LANG_HEBREW));
-        LocaleListCompat current = AppCompatDelegate.getApplicationLocales();
-        if (!current.isEmpty()
-                && language.equals(normalizeLanguage(
-                        current.get(0).getLanguage()))) {
+        try {
+            String language = normalizeLanguage(safeString(
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE),
+                    KEY_LANGUAGE, LANG_HEBREW));
+            LocaleListCompat current =
+                    AppCompatDelegate.getApplicationLocales();
+            if (!current.isEmpty()
+                    && language.equals(normalizeLanguage(
+                            current.get(0).getLanguage()))) {
+                return false;
+            }
+            if (current.isEmpty() && language.equals(normalizeLanguage(
+                    Locale.getDefault().getLanguage()))) {
+                // Already the system language: no recreate needed.
+                return false;
+            }
+            AppCompatDelegate.setApplicationLocales(
+                    LocaleListCompat.forLanguageTags(language));
+            return true;
+        } catch (RuntimeException e) {
+            // Language plumbing must never block the board: build
+            // the UI in whatever language is active right now.
             return false;
         }
-        AppCompatDelegate.setApplicationLocales(
-                LocaleListCompat.forLanguageTags(language));
-        return true;
     }
 
     static boolean isHebrew(Context context) {
@@ -177,9 +238,9 @@ public class MainActivity extends AppCompatActivity {
 
     /** Chosen interface language: "he", "en" or "es". */
     static String languageCode(Context context) {
-        return normalizeLanguage(context
-                .getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .getString(KEY_LANGUAGE, LANG_HEBREW));
+        return normalizeLanguage(safeString(context
+                .getSharedPreferences(PREFS_NAME, MODE_PRIVATE),
+                KEY_LANGUAGE, LANG_HEBREW));
     }
 
     /** Stop/destination/operator name in the chosen language. */
@@ -192,7 +253,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        int themeId = prefs.getInt(KEY_THEME, R.style.Theme_Lines);
+        int themeId = safeInt(prefs, KEY_THEME, R.style.Theme_Lines);
         if (themeId != R.style.Theme_Lines
                 && themeId != R.style.Theme_Lines_Orange
                 && themeId != R.style.Theme_Lines_LCD) {
@@ -260,7 +321,7 @@ public class MainActivity extends AppCompatActivity {
         String[] languageCodes = {LANG_HEBREW, LANG_ENGLISH, LANG_SPANISH};
         int[] languageOptionIds = {R.id.language_hebrew_option,
                 R.id.language_english_option, R.id.language_spanish_option};
-        String currentLanguage = prefs.getString(KEY_LANGUAGE, LANG_HEBREW);
+        String currentLanguage = safeString(prefs, KEY_LANGUAGE, LANG_HEBREW);
         for (int i = 0; i < languageOptionIds.length; i++) {
             TextView option = findViewById(languageOptionIds[i]);
             option.setTypeface(SignAdapter.hebrewTypeface(this));
@@ -277,8 +338,15 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        setupExtraSettings(prefs);
-        applyKeepScreenOn(prefs);
+        try {
+            setupExtraSettings(prefs);
+        } catch (RuntimeException ignored) {
+            // Settings panel trouble must not block the signs.
+        }
+        try {
+            applyKeepScreenOn(prefs);
+        } catch (RuntimeException ignored) {
+        }
 
         Button btnAdd = findViewById(R.id.btnAdd);
         RecyclerView recyclerView = findViewById(R.id.recyclerView);
@@ -292,12 +360,15 @@ public class MainActivity extends AppCompatActivity {
                 position -> showSignOptions(signDataList.get(position), position),
                 // Tap = manual refresh / retry after an error.
                 position -> refreshSign(signDataList.get(position)));
-        adapter.setLargeText(prefs.getBoolean(KEY_LARGE_TEXT, false));
+        adapter.setLargeText(safeBoolean(prefs, KEY_LARGE_TEXT, false));
         adapter.setOnLastBusClickListener(
                 position -> toggleLastBus(signDataList.get(position), position));
         recyclerView.setAdapter(adapter);
         for (SignData sign : signDataList) {
-            preloadLastBus(sign);
+            try {
+                preloadLastBus(sign);
+            } catch (RuntimeException ignored) {
+            }
         }
 
         btnAdd.setOnClickListener(v -> showAddSignDialog());
@@ -312,7 +383,10 @@ public class MainActivity extends AppCompatActivity {
         clockLabel.setText(R.string.clock_label);
         SignAdapter.applySignFonts(clockLabel);
 
-        checkForUpdate();
+        try {
+            checkForUpdate();
+        } catch (RuntimeException ignored) {
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -371,7 +445,7 @@ public class MainActivity extends AppCompatActivity {
         }
         findViewById(R.id.keep_screen_option).setOnClickListener(v -> {
             prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON,
-                    !prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)).apply();
+                    !safeBoolean(prefs, KEY_KEEP_SCREEN_ON, false)).apply();
             applyKeepScreenOn(prefs);
             markExtraSettings(prefs);
         });
@@ -393,7 +467,7 @@ public class MainActivity extends AppCompatActivity {
         });
         findViewById(R.id.update_sound_option).setOnClickListener(v -> {
             prefs.edit().putBoolean(KEY_UPDATE_SOUND,
-                    !prefs.getBoolean(KEY_UPDATE_SOUND, false)).apply();
+                    !safeBoolean(prefs, KEY_UPDATE_SOUND, false)).apply();
             markExtraSettings(prefs);
         });
         markExtraSettings(prefs);
@@ -401,7 +475,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Checks the current choice in every extra category. */
     private void markExtraSettings(SharedPreferences prefs) {
-        int alert = prefs.getInt(KEY_ALERT_MINUTES, DEFAULT_ALERT_MINUTES);
+        int alert = safeInt(prefs, KEY_ALERT_MINUTES, DEFAULT_ALERT_MINUTES);
         markOption(R.id.alert_off_option, getString(R.string.alert_off),
                 alert == 0);
         markOption(R.id.alert_3_option,
@@ -412,15 +486,15 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.alert_minutes, 10), alert == 10);
         markOption(R.id.keep_screen_option,
                 getString(R.string.keep_screen_on),
-                prefs.getBoolean(KEY_KEEP_SCREEN_ON, false));
-        boolean large = prefs.getBoolean(KEY_LARGE_TEXT, false);
+                safeBoolean(prefs, KEY_KEEP_SCREEN_ON, false));
+        boolean large = safeBoolean(prefs, KEY_LARGE_TEXT, false);
         markOption(R.id.text_regular_option,
                 getString(R.string.text_size_regular), !large);
         markOption(R.id.text_large_option,
                 getString(R.string.text_size_large), large);
         markOption(R.id.update_sound_option,
                 getString(R.string.update_sound),
-                prefs.getBoolean(KEY_UPDATE_SOUND, false));
+                safeBoolean(prefs, KEY_UPDATE_SOUND, false));
     }
 
     private void markOption(int viewId, String label, boolean chosen) {
@@ -432,7 +506,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** Like a real sign: the screen stays on while the app is open. */
     private void applyKeepScreenOn(SharedPreferences prefs) {
-        if (prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)) {
+        if (safeBoolean(prefs, KEY_KEEP_SCREEN_ON, false)) {
             getWindow().addFlags(
                     android.view.WindowManager.LayoutParams
                             .FLAG_KEEP_SCREEN_ON);
@@ -449,20 +523,24 @@ public class MainActivity extends AppCompatActivity {
      * really changed, if that setting is on.
      */
     private void onSignUpdated(SignData sign, List<Arrival> previousVisible) {
+      try {
         SharedPreferences prefs =
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         long now = System.currentTimeMillis();
         List<Arrival> visible = Freshness.visibleArrivals(sign, now);
-        int threshold = prefs.getInt(KEY_ALERT_MINUTES,
+        int threshold = safeInt(prefs, KEY_ALERT_MINUTES,
                 DEFAULT_ALERT_MINUTES);
         if (!AlertLogic.arrivalsToAlert(sign.stopCode, visible,
                 threshold, now, alertedArrivals).isEmpty()) {
             vibrateForBus();
         }
-        if (prefs.getBoolean(KEY_UPDATE_SOUND, false)
+        if (safeBoolean(prefs, KEY_UPDATE_SOUND, false)
                 && AlertLogic.timesChanged(previousVisible, visible)) {
             playUpdateSound();
         }
+      } catch (RuntimeException ignored) {
+        // Alert/sound are niceties; never crash a refresh.
+      }
     }
 
     private void vibrateForBus() {
@@ -514,7 +592,7 @@ public class MainActivity extends AppCompatActivity {
     private void checkForUpdate() {
         SharedPreferences prefs =
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        long lastCheck = prefs.getLong("LastUpdateCheck", 0);
+        long lastCheck = safeLong(prefs, "LastUpdateCheck", 0);
         if (System.currentTimeMillis() - lastCheck < 24L * 60 * 60 * 1000) {
             return;
         }
@@ -538,7 +616,7 @@ public class MainActivity extends AppCompatActivity {
                     System.currentTimeMillis()).apply();
             UpdateChecker.Update update = result.update;
             if (update == null || update.version.equals(
-                    prefs.getString("UpdateOffered", null))) {
+                    safeString(prefs, "UpdateOffered", null))) {
                 return;
             }
             runOnUiThread(() -> {
@@ -549,6 +627,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 prefs.edit().putString("UpdateOffered", update.version)
                         .apply();
+                try {
                 SignDialog.showMessage(this,
                         getString(R.string.update_title),
                         getString(R.string.update_message, update.version),
@@ -565,6 +644,8 @@ public class MainActivity extends AppCompatActivity {
                             }
                         },
                         getString(R.string.update_later));
+                } catch (RuntimeException ignored) {
+                }
             });
             });
         } catch (RuntimeException ignored) {
@@ -697,10 +778,16 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadLastBus(SignData sign, boolean showWhenReady) {
-        String key = lastBusKey(sign);
+        String key;
+        try {
+            key = lastBusKey(sign);
+        } catch (RuntimeException e) {
+            return;
+        }
         if (!lastBusLoading.add(key)) {
             return;
         }
+        try {
         executor.execute(() -> {
             String message;
             boolean ok = false;
@@ -742,7 +829,8 @@ public class MainActivity extends AppCompatActivity {
                 String result = message;
                 runOnUiThread(() -> {
                     sign.lastBusText = result;
-                    if (!isFinishing() && !isDestroyed()) {
+                    if (!isFinishing() && !isDestroyed()
+                            && adapter != null) {
                         int current = signDataList.indexOf(sign);
                         if (current >= 0) {
                             adapter.notifyItemChanged(current);
@@ -751,6 +839,9 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         });
+        } catch (RuntimeException e) {
+            lastBusLoading.remove(key);
+        }
     }
 
     private String lastBusText(String line, LastBus last) {
@@ -792,6 +883,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean hasDirectionOptions(SignData sign) {
+        if (sign.availableDirections == null) {
+            return false;
+        }
         for (List<String> destinations : sign.availableDirections.values()) {
             if (destinations != null && destinations.size() > 1) {
                 return true;
@@ -809,6 +903,9 @@ public class MainActivity extends AppCompatActivity {
      */
     private void maybePromptDirections(SignData sign, boolean force) {
         if (directionDialogShowing || isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (sign.availableDirections == null) {
             return;
         }
         for (String line : sign.lines()) {
@@ -834,6 +931,7 @@ public class MainActivity extends AppCompatActivity {
         }
         boolean[] answered = {false};
         directionDialogShowing = true;
+        try {
         SignDialog.showItems(this,
                 getString(R.string.direction_title, line),
                 getString(R.string.direction_message), options, -1,
@@ -858,6 +956,9 @@ public class MainActivity extends AppCompatActivity {
                     }
                     maybePromptDirections(sign, force);
                 });
+        } catch (RuntimeException e) {
+            directionDialogShowing = false;
+        }
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -871,14 +972,20 @@ public class MainActivity extends AppCompatActivity {
             try {
                 ProviderResult result = fetchAllLines(provider, sign);
                 runOnUiThread(() -> {
+                  try {
                     List<Arrival> previousVisible = Freshness
                             .visibleArrivals(sign,
                                     System.currentTimeMillis());
                     sign.applyResult(result);
                     saveData();
-                    adapter.notifyDataSetChanged();
+                    if (adapter != null) {
+                        adapter.notifyDataSetChanged();
+                    }
                     onSignUpdated(sign, previousVisible);
                     maybePromptDirections(sign, false);
+                  } catch (RuntimeException ignored) {
+                    // A bad result must not take the board down.
+                  }
                 });
             } catch (ProviderException e) {
                 runOnUiThread(() -> {
@@ -886,7 +993,22 @@ public class MainActivity extends AppCompatActivity {
                     sign.state = SignData.State.ERROR;
                     sign.errorKind = e.kind;
                     sign.errorMessage = e.getMessage();
-                    adapter.notifyDataSetChanged();
+                    if (adapter != null) {
+                        adapter.notifyDataSetChanged();
+                    }
+                });
+            } catch (Exception e) {
+                // Any other failure in live data (a shape the feed
+                // never sent before, a saved sign from an older
+                // build) lands as a source error on this sign,
+                // never as an app crash.
+                runOnUiThread(() -> {
+                    sign.state = SignData.State.ERROR;
+                    sign.errorKind = ProviderException.Kind.SOURCE;
+                    sign.errorMessage = e.getMessage();
+                    if (adapter != null) {
+                        adapter.notifyDataSetChanged();
+                    }
                 });
             }
         });
@@ -911,6 +1033,10 @@ public class MainActivity extends AppCompatActivity {
         for (String line : sign.lines()) {
             try {
                 ProviderResult result = provider.fetch(sign.stopCode, line);
+                if (sign.availableDirections == null) {
+                    sign.availableDirections =
+                            new java.util.LinkedHashMap<>();
+                }
                 sign.availableDirections.put(line,
                         SignData.destinationsOf(result.arrivals, line));
                 result.arrivals = sign.filterByDirection(result.arrivals);
@@ -919,27 +1045,12 @@ public class MainActivity extends AppCompatActivity {
                 if (e.invalidStop) {
                     throw e;
                 }
-                if (firstError == null) {
-                    firstError = e;
-                }
-                ProviderResult kept = new ProviderResult();
-                kept.incomplete = true;
-                kept.errorKind = e.kind;
-                kept.fetchedAtEpochMillis = previousStamp;
-                kept.scheduledOnly = true;
-                for (Arrival arrival : previous) {
-                    if (arrival.lineNumber != null
-                            && arrival.lineNumber.equalsIgnoreCase(line)) {
-                        kept.arrivals.add(arrival);
-                        if (arrival.live) {
-                            kept.scheduledOnly = false;
-                        }
-                    }
-                }
-                kept.arrivals = sign.filterByDirection(kept.arrivals);
-                if (!kept.arrivals.isEmpty()) {
-                    results.add(kept);
-                }
+                firstError = recordLineFailure(sign, line, previous,
+                        previousStamp, results, firstError, e);
+            } catch (RuntimeException e) {
+                firstError = recordLineFailure(sign, line, previous,
+                        previousStamp, results, firstError,
+                        new ProviderException("Source error", e));
             }
         }
         if (results.isEmpty() && firstError != null) {
@@ -956,6 +1067,38 @@ public class MainActivity extends AppCompatActivity {
             merged.errorKind = firstError.kind;
         }
         return merged;
+    }
+
+    /**
+     * One line failed: keep its own still-reliable previous times
+     * next to lines that succeeded, and remember the first error.
+     */
+    private ProviderException recordLineFailure(
+            SignData sign, String line, List<Arrival> previous,
+            long previousStamp, List<ProviderResult> results,
+            ProviderException firstError, ProviderException error) {
+        if (firstError == null) {
+            firstError = error;
+        }
+        ProviderResult kept = new ProviderResult();
+        kept.incomplete = true;
+        kept.errorKind = error.kind;
+        kept.fetchedAtEpochMillis = previousStamp;
+        kept.scheduledOnly = true;
+        for (Arrival arrival : previous) {
+            if (arrival != null && arrival.lineNumber != null
+                    && arrival.lineNumber.equalsIgnoreCase(line)) {
+                kept.arrivals.add(arrival);
+                if (arrival.live) {
+                    kept.scheduledOnly = false;
+                }
+            }
+        }
+        kept.arrivals = sign.filterByDirection(kept.arrivals);
+        if (!kept.arrivals.isEmpty()) {
+            results.add(kept);
+        }
+        return firstError;
     }
 
     /** Inline error inside the add-sign dialog, in sign style. */
@@ -1146,7 +1289,7 @@ public class MainActivity extends AppCompatActivity {
             File cacheFile = new File(getFilesDir(), "stops_cache.json");
             SharedPreferences prefs =
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            long fetchedAt = prefs.getLong("StopsFetchedAt", 0);
+            long fetchedAt = safeLong(prefs, "StopsFetchedAt", 0);
             boolean fresh = System.currentTimeMillis() - fetchedAt
                     < 7L * 24 * 60 * 60 * 1000;
             if (fresh && cacheFile.exists()) {
@@ -1202,6 +1345,7 @@ public class MainActivity extends AppCompatActivity {
         sign.errorMessage = null;
         adapter.notifyDataSetChanged();
         ArrivalsProvider provider = liveProvider;
+        try {
         executor.execute(() -> {
             String error = null;
             String failedLine = null;
@@ -1224,17 +1368,28 @@ public class MainActivity extends AppCompatActivity {
                     sign.state = SignData.State.ERROR;
                     sign.errorMessage = message;
                     adapter.notifyDataSetChanged();
-                    SignDialog.showMessage(this, null, message,
-                            getString(android.R.string.ok), null, null);
+                    try {
+                        SignDialog.showMessage(this, null, message,
+                                getString(android.R.string.ok), null, null);
+                    } catch (RuntimeException ignored) {
+                    }
                 });
             }
         });
+        } catch (RuntimeException ignored) {
+        }
     }
 
     private void saveData() {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String json = new Gson().toJson(signDataList);
-        prefs.edit().putString(KEY_DATA_LIST, json).apply();
+        try {
+            SharedPreferences prefs =
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String json = new Gson().toJson(
+                    new ArrayList<>(signDataList));
+            prefs.edit().putString(KEY_DATA_LIST, json).apply();
+        } catch (RuntimeException ignored) {
+            // Saving must never crash the board.
+        }
     }
 
     /**
@@ -1244,7 +1399,7 @@ public class MainActivity extends AppCompatActivity {
      */
     private void loadData() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        String json = prefs.getString(KEY_DATA_LIST, null);
+        String json = safeString(prefs, KEY_DATA_LIST, null);
         signDataList = new ArrayList<>();
         if (json == null) {
             return;
@@ -1254,6 +1409,7 @@ public class MainActivity extends AppCompatActivity {
             JsonArray array = JsonParser.parseString(json).getAsJsonArray();
             boolean migrated = false;
             for (JsonElement element : array) {
+              try {
                 if (!element.isJsonObject()) {
                     continue;
                 }
@@ -1267,14 +1423,10 @@ public class MainActivity extends AppCompatActivity {
                 } else {
                     sign = gson.fromJson(obj, SignData.class);
                 }
-                if (sign == null || sign.stopCode == null
-                        || (sign.lineNumber == null && sign.lineNumbers == null)) {
+                if (sign == null || !sign.sanitize()) {
+                    // One broken saved sign is dropped; the rest
+                    // of the board still loads.
                     continue;
-                }
-                sign.lines();
-                sign.stopCode = sign.stopCode.trim();
-                if (sign.arrivals == null) {
-                    sign.arrivals = new ArrayList<>();
                 }
                 // Cached times from a previous launch show only while
                 // still reliable; stale ones are dropped here so they
@@ -1284,6 +1436,9 @@ public class MainActivity extends AppCompatActivity {
                 sign.state = sign.arrivals.isEmpty()
                         ? SignData.State.LOADING : SignData.State.READY;
                 signDataList.add(sign);
+              } catch (RuntimeException ignored) {
+                // Skip this sign only.
+              }
             }
             if (migrated) {
                 saveData();

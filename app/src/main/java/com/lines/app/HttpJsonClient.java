@@ -36,7 +36,7 @@ final class HttpJsonClient {
                 throw new ProviderException("HTTP " + status + " from " + url);
             }
             return body;
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             throw new ProviderException("Network error: " + e.getMessage(), e);
         } finally {
             if (connection != null) {

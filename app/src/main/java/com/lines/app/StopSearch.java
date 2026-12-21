@@ -162,7 +162,11 @@ final class StopSearch {
     }
 
     private static String asString(JsonElement element) {
-        return element != null && element.isJsonPrimitive()
-                ? element.getAsString() : null;
+        try {
+            return element != null && element.isJsonPrimitive()
+                    ? element.getAsString() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }

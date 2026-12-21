@@ -60,6 +60,49 @@ public class SignData {
     public SignData() {
     }
 
+    /**
+     * Repairs a sign loaded from saved JSON of any older version:
+     * null lists/maps, null entries and a missing transient state
+     * must never crash launch. Returns false when the sign is too
+     * broken to keep (no stop or no line).
+     */
+    public boolean sanitize() {
+        try {
+            if (stopCode == null || stopCode.trim().isEmpty()) {
+                return false;
+            }
+            stopCode = stopCode.trim();
+            if (lines().isEmpty()) {
+                return false;
+            }
+            if (arrivals == null) {
+                arrivals = new ArrayList<>();
+            }
+            arrivals.removeIf(a -> a == null || a.etaEpochMillis <= 0);
+            if (directionByLine != null) {
+                directionByLine.entrySet().removeIf(e ->
+                        e.getKey() == null || e.getValue() == null);
+            }
+            if (directionAskedLines != null) {
+                directionAskedLines.removeIf(l -> l == null);
+            }
+            if (availableDirections == null) {
+                availableDirections = new LinkedHashMap<>();
+            }
+            availableDirections.entrySet().removeIf(e ->
+                    e.getKey() == null || e.getValue() == null);
+            if (state == null) {
+                state = State.LOADING;
+            }
+            if (lastUpdatedEpochMillis < 0) {
+                lastUpdatedEpochMillis = 0;
+            }
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     public SignData(String lineNumber, String stopCode) {
         this.lineNumber = normalizeLineNumber(lineNumber);
         this.lineNumbers = new ArrayList<>();
@@ -164,7 +207,12 @@ public class SignData {
     }
 
     public String chosenDirection(String line) {
-        return directionByLine == null ? null : directionByLine.get(line);
+        try {
+            return directionByLine == null || line == null
+                    ? null : directionByLine.get(line);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**
