@@ -51,19 +51,6 @@ final class StopSearch {
             return lat != 0 && lon != 0;
         }
 
-        /**
-         * Street part of the stop name. The source has no street
-         * field (verified live: code/name/city/lat/lon only), but
-         * names are usually "place/street", so the part after the
-         * slash is the street. Empty when the name has no slash.
-         */
-        String street() {
-            int slash = name.indexOf('/');
-            if (slash < 0 || slash == name.length() - 1) {
-                return "";
-            }
-            return name.substring(slash + 1).trim();
-        }
     }
 
     private StopSearch() {

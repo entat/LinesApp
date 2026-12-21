@@ -8,22 +8,8 @@ import org.junit.Test;
 
 import java.util.List;
 
-/** Stop suggestion helpers: street from name, location parsing. */
+/** Stop suggestion helpers: location parsing. */
 public class StopSearchTest {
-
-    @Test
-    public void streetComesFromNameAfterSlash() {
-        StopSearch.Stop stop = new StopSearch.Stop(
-                "9895", "צומת גבעת מרדכי/בייט", "ירושלים");
-        assertEquals("בייט", stop.street());
-    }
-
-    @Test
-    public void streetEmptyWithoutSlash() {
-        StopSearch.Stop stop = new StopSearch.Stop(
-                "40001", "אמפיתאטרון", "ירושלים");
-        assertEquals("", stop.street());
-    }
 
     @Test
     public void parseStopsReadsLocation() throws Exception {

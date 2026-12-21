@@ -1288,19 +1288,15 @@ public class MainActivity extends AppCompatActivity {
         dialogHolder[0] = SignDialog.wrap(this, dialogView);
     }
 
-    /** City · street · direction line under a suggested stop. */
+    /** City · direction line under a suggested stop. */
     private String suggestionSubText(StopSearch.Stop stop, String direction) {
         StringBuilder sub = new StringBuilder();
         if (stop.city != null && !stop.city.isEmpty()) {
             sub.append(localizedName(stop.city, null));
         }
-        String street = stop.street();
-        if (!street.isEmpty()) {
-            if (sub.length() > 0) {
-                sub.append(" · ");
-            }
-            sub.append(localizedName(street, null));
-        }
+        // No street here: deriving it from the part after the slash
+        // in the stop name was wrong and misleading, and a real
+        // reverse lookup per suggestion would slow the search.
         if (direction != null && !direction.isEmpty()) {
             if (sub.length() > 0) {
                 sub.append(" · ");
@@ -1312,16 +1308,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * Small embedded map inside the app: the stop pinned on an
-     * OpenStreetMap embed in a dialog, no key and no external site.
+     * Small embedded map inside the app: OpenStreetMap tiles stitched
+     * in code with the stop pinned, no key and no external site.
+     * The old WebView embed stayed blank white because that page
+     * needs JavaScript, which a plain WebView has off by default.
      * Closing returns to choosing a stop.
      */
     private void openStopMap(StopSearch.Stop stop) {
-        double d = 0.004;
-        String url = "https://www.openstreetmap.org/export/embed.html?bbox="
-                + (stop.lon - d) + "," + (stop.lat - d) + ","
-                + (stop.lon + d) + "," + (stop.lat + d)
-                + "&layer=mapnik&marker=" + stop.lat + "," + stop.lon;
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
@@ -1331,23 +1324,38 @@ public class MainActivity extends AppCompatActivity {
         int pad = (int) (12 * getResources().getDisplayMetrics().density);
         title.setPadding(pad, pad, pad, pad / 2);
         layout.addView(title);
-        android.webkit.WebView web = new android.webkit.WebView(this);
-        web.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                (int) (320 * getResources().getDisplayMetrics().density)));
-        web.loadUrl(url);
-        layout.addView(web);
+        android.widget.ImageView map = new android.widget.ImageView(this);
+        int mapPx = (int) (320 * getResources().getDisplayMetrics().density);
+        map.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, mapPx));
+        map.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        map.setContentDescription(
+                localizedName(stop.name, null) + " · " + stop.code);
+        layout.addView(map);
+        TextView status = new TextView(this);
+        status.setText(R.string.map_loading);
+        status.setTypeface(SignAdapter.hebrewTypeface(this));
+        status.setPadding(pad, pad / 2, pad, pad / 2);
+        layout.addView(status);
         android.app.Dialog[] holder = new android.app.Dialog[1];
         Button close = new Button(this);
         close.setText(R.string.cancel);
         close.setTypeface(SignAdapter.hebrewTypeface(this));
-        close.setOnClickListener(v -> {
-            web.destroy();
-            holder[0].dismiss();
-        });
+        close.setOnClickListener(v -> holder[0].dismiss());
         layout.addView(close);
         holder[0] = SignDialog.wrap(this, layout);
-        holder[0].setOnDismissListener(dlg -> web.destroy());
+        executor.execute(() -> {
+            android.graphics.Bitmap bitmap =
+                    TileMap.render(stop.lat, stop.lon);
+            runOnUiThread(() -> {
+                if (bitmap != null) {
+                    map.setImageBitmap(bitmap);
+                    status.setVisibility(View.GONE);
+                } else {
+                    status.setText(R.string.map_unavailable);
+                }
+            });
+        });
     }
 
     private static String currentTypedLine(EditText field) {
@@ -1404,20 +1412,58 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * Sign-style thinking squares beside a status text while a stop
+     * search runs. Returns a runnable that stops the animation.
+     * A stale generation stops it on its own.
+     */
+    private Runnable startThinking(TextView statusView, int baseRes,
+                                   int generation,
+                                   int[] searchGeneration) {
+        String base = getString(baseRes);
+        String[] frames = {"\u25A0 \u25A1 \u25A1",
+                "\u25A1 \u25A0 \u25A1", "\u25A1 \u25A1 \u25A0"};
+        int[] frame = {0};
+        boolean[] stopped = {false};
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (stopped[0] || generation != searchGeneration[0]) {
+                return;
+            }
+            statusView.setText(frames[frame[0] % frames.length]
+                    + "  " + base);
+            SignAdapter.applySignFonts(statusView);
+            frame[0]++;
+            handler.postDelayed(tick[0], 280);
+        };
+        tick[0].run();
+        return () -> {
+            stopped[0] = true;
+            handler.removeCallbacks(tick[0]);
+        };
+    }
+
     private void searchStops(String query, String typedLine, int generation,
                              int[] searchGeneration,
                              List<StopSearch.Stop> suggestions,
                              ArrayAdapter<StopSearch.Stop> adapter,
                              ListView listView, TextView statusView,
                              Map<String, String> directions) {
-        statusView.setText(cachedStops == null
-                ? R.string.loading_stops : R.string.searching);
+        // Thinking animation in sign style: three squares lighting
+        // up in turn next to the searching text. It runs on the UI
+        // handler only, so it never slows the search itself, and it
+        // stops the moment results, no-results or an error land.
+        Runnable stopThinking = startThinking(statusView,
+                cachedStops == null
+                        ? R.string.loading_stops : R.string.searching,
+                generation, searchGeneration);
         statusView.setVisibility(View.VISIBLE);
         executor.execute(() -> {
             try {
                 List<StopSearch.Stop> stops = loadStops();
                 List<StopSearch.Stop> results = StopSearch.search(stops, query);
                 runOnUiThread(() -> {
+                    stopThinking.run();
                     if (generation != searchGeneration[0]) {
                         return; // A newer query superseded this one.
                     }
@@ -1437,6 +1483,7 @@ public class MainActivity extends AppCompatActivity {
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
+                    stopThinking.run();
                     if (generation != searchGeneration[0]) {
                         return;
                     }

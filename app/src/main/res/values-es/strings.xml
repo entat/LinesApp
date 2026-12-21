@@ -70,4 +70,6 @@
     <string name="update_sound">Sonido cuando cambian las horas</string>
     <string name="towards">Hacia</string>
     <string name="map">Mapa</string>
+    <string name="map_loading">Cargando mapa…</string>
+    <string name="map_unavailable">Mapa no disponible, revisa la conexión</string>
 </resources>

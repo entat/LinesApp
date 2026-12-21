@@ -70,4 +70,6 @@
     <string name="update_sound">צליל כשהזמן משתנה</string>
     <string name="towards">לכיוון</string>
     <string name="map">מפה</string>
+    <string name="map_loading">טוען מפה…</string>
+    <string name="map_unavailable">המפה לא זמינה, בדוק חיבור</string>
 </resources>

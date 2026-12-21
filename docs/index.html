@@ -62,6 +62,12 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .dlg label{display:block;font-size:22px;font-weight:700;margin:10px 0 4px}
 .dlg input{width:100%;font-family:inherit;font-size:26px;padding:8px;border:3px solid #000;background:#fff;color:#111}
 .sugg{border:3px solid #000;border-top:none;background:#fff;color:#111;max-height:220px;overflow:auto;display:none}
+.thinking{display:flex;align-items:center;gap:10px}
+.thinking .sq{display:inline-block;width:14px;height:14px;background:currentColor;animation:sqblink .9s infinite}
+.thinking .sq:nth-child(2){animation-delay:.15s}
+.thinking .sq:nth-child(3){animation-delay:.3s}
+@keyframes sqblink{0%,100%{opacity:.15;transform:translateY(0)}50%{opacity:1;transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.thinking .sq{animation:none;opacity:.6}}
 .suggsub{font-size:17px;opacity:.75;padding:0!important;border:none!important}
 .maplink{font-size:17px;font-weight:700;background:none;border:none;cursor:pointer;color:inherit;font-family:inherit}
 .mapframe{width:100%;height:220px;border:3px solid #111;margin-top:6px}
@@ -350,7 +356,7 @@ $('#stopInput').addEventListener('input',e=>{
   chosenStop=null;clearTimeout(searchTimer);
   const q=e.target.value.trim(),box=$('#sugg'),gen=++searchGen;
   if(q.length<2||/^\d+$/.test(q)){box.style.display='none';return}
-  box.style.display='block';box.innerHTML='<div>'+t().searching+'</div>';
+  box.style.display='block';box.innerHTML='<div class="thinking" role="status"><span><span class="sq"></span> <span class="sq"></span> <span class="sq"></span></span>'+t().searching+'</div>';
   searchTimer=setTimeout(async()=>{
     try{
       const stops=await loadStops();if(gen!==searchGen)return;
@@ -358,8 +364,7 @@ $('#stopInput').addEventListener('input',e=>{
       const hits=stops.filter(s=>words.every(w=>(s.name+' '+s.city).includes(w))).slice(0,8);
       const typedLine=($('#linesInput').value.split(',')[0]||'').trim().replace(/\s+/g,'');
       box.innerHTML=hits.map(s=>{
-        const street=s.name.includes('/')?s.name.split('/').slice(1).join('/').trim():'';
-        const sub=[s.city,street].filter(Boolean).join(' · ');
+        const sub=s.city||''; // no street: slash-derived street was misleading
         const map=(s.lat&&s.lon)?' <button type="button" class="maplink" data-map="'+s.lat+','+s.lon+'">📍 '+t().map+'</button>':'';
         return '<div data-code="'+s.code+'" data-name="'+esc(s.name)+'">'
         +esc(s.name)+' · '+s.code+map
