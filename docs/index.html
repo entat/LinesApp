@@ -271,6 +271,7 @@ async function refreshSignInner(sign,el){
   const body=el.querySelector('.body'),status=el.querySelector('.statustext');
   try{
     let res=await liveArrivals(sign).catch(()=>null);
+    if(!res){await new Promise(r=>setTimeout(r,600));res=await liveArrivals(sign).catch(()=>null)}
     let arr=res?res.arrivals.filter(a=>a.eta>Date.now()-90000):[];
     if(res&&res.name){sign.name=res.name;save()}
     if(!arr.length){

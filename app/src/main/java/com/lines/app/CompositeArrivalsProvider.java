@@ -46,9 +46,11 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
                     try {
                         ProviderResult fresh =
                                 planned.fetch(stopCode, line);
-                        plannedCache.put(key, fresh);
-                        plannedCacheAt.put(key,
-                                System.currentTimeMillis());
+                        if (!fresh.arrivals.isEmpty()) {
+                            plannedCache.put(key, fresh);
+                            plannedCacheAt.put(key,
+                                    System.currentTimeMillis());
+                        }
                     } catch (Exception ignored) {
                     } finally {
                         plannedRefreshing.remove(key);
@@ -70,8 +72,15 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
             return copy;
         }
         ProviderResult fresh = planned.fetch(stopCode, line);
-        plannedCache.put(key, fresh);
-        plannedCacheAt.put(key, System.currentTimeMillis());
+        // Never cache an empty timetable answer: it can be a
+        // truncated horizon or a gap in the source (verified
+        // 2026-12-22: line 402 had no ride-stops at all in the
+        // timetable source), and caching it hid departures for
+        // fifteen minutes after the source recovered.
+        if (!fresh.arrivals.isEmpty()) {
+            plannedCache.put(key, fresh);
+            plannedCacheAt.put(key, System.currentTimeMillis());
+        }
         return fresh;
     }
 
@@ -164,6 +173,15 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
             if (plannedError != null && !results.isEmpty()) {
                 results.get(0).incomplete = true;
                 results.get(0).errorKind = plannedError.kind;
+            }
+            if (liveError != null && anyArrivals && !results.isEmpty()) {
+                // Timetable is showing because live failed; say so
+                // in the status line instead of presenting the
+                // fallback as the whole picture.
+                results.get(0).incomplete = true;
+                if (results.get(0).errorKind == null) {
+                    results.get(0).errorKind = liveError.kind;
+                }
             }
             return results;
         } finally {

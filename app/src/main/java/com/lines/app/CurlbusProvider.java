@@ -71,7 +71,26 @@ public class CurlbusProvider implements ArrivalsProvider {
             }
         }
         try {
-            String json = HttpJsonClient.get(BASE_URL + code, 8_000);
+            String json;
+            try {
+                json = HttpJsonClient.get(BASE_URL + code, 8_000);
+            } catch (ProviderException first) {
+                if (first.invalidStop) {
+                    throw first;
+                }
+                // The live source sometimes answers a phone with a
+                // transient refusal (HTTP 403) or a slow first byte.
+                // One retry with a longer budget recovers most of
+                // those instead of dropping the sign to timetable
+                // only for a whole refresh cycle.
+                try {
+                    Thread.sleep(600);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw first;
+                }
+                json = HttpJsonClient.get(BASE_URL + code, 15_000);
+            }
             if (JSON_CACHE.size() > 64) {
                 JSON_CACHE.clear();
             }
