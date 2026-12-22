@@ -85,4 +85,11 @@
     <string name="no_lines_found_manual">No lines found for this station — you can type lines manually</string>
     <string name="lines_load_failed_manual">Could not load the lines — you can type them manually</string>
     <string name="choose_lines_hint">Tap lines to choose them</string>
+    <string name="confirm_lines_title">These lines at this station?</string>
+    <string name="confirm_add_sign">Confirm and add</string>
+    <string name="change_selection">Change</string>
+    <string name="cancel_all">Cancel everything</string>
+    <string name="direction_unknown">Direction not known yet</string>
+    <string name="my_location">My location</string>
+    <string name="location_off_hint">No location shown — the map still works without it</string>
 </resources>

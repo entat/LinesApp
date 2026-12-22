@@ -4,7 +4,12 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.Manifest;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -118,6 +123,9 @@ public class MainActivity extends AppCompatActivity {
     private List<SignData> signDataList = new ArrayList<>();
     private SignAdapter adapter;
     private final ExecutorService executor = Executors.newFixedThreadPool(4);
+    private static final int LOCATION_PERMISSION_REQUEST = 41;
+    /** Runs after the location permission answer, granted or not. */
+    private Runnable pendingLocationAction;
     // Last-bus preload runs on its own pool: its slow timetable
     // queries must never queue ahead of live arrivals refresh.
     private final ExecutorService lastBusExecutor =
@@ -1501,21 +1509,256 @@ public class MainActivity extends AppCompatActivity {
                 showDialogError(tvStatus, R.string.choose_station_from_list);
                 return;
             }
-            // Non-blocking: close the dialog at once and let the new
-            // sign load in the list, so arriving buses stay visible.
-            // Validation runs in the background; a failure lands as an
-            // error state on the sign itself (tap to retry, long-press
-            // to delete) instead of blocking the screen.
-            SignData newSign = new SignData(lines, station);
-            signDataList.add(newSign);
-            saveData();
-            adapter.notifyDataSetChanged();
-            dialogHolder[0].dismiss();
-            validateAndRefresh(newSign);
+            // Show what was picked, line by line with its direction
+            // at this station, before anything is added. Confirm
+            // adds, change returns to this form as it stands, and
+            // cancel-everything closes both dialogs.
+            showConfirmLines(lines, station, lineOptions,
+                    () -> {
+                        // Non-blocking: close at once and let the
+                        // new sign load in the list, so arriving
+                        // buses stay visible. Validation runs in
+                        // the background; a failure lands as an
+                        // error state on the sign itself.
+                        SignData newSign = new SignData(lines, station);
+                        signDataList.add(newSign);
+                        saveData();
+                        adapter.notifyDataSetChanged();
+                        dialogHolder[0].dismiss();
+                        validateAndRefresh(newSign);
+                    },
+                    () -> dialogHolder[0].dismiss());
         });
 
         // Sign frame around the form, like every other dialog.
         dialogHolder[0] = SignDialog.wrap(this, dialogView);
+    }
+
+    /**
+     * Confirmation list: every picked line with the direction it
+     * runs at this station (both, when the line stops here in
+     * both directions), then confirm / change / cancel-all.
+     * Change only closes this list, leaving the add form intact.
+     */
+    private void showConfirmLines(List<String> lines, String station,
+                                  List<StationLines.Option> options,
+                                  Runnable onConfirm,
+                                  Runnable onCancelAll) {
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (14 * density);
+        Typeface font = SignAdapter.hebrewTypeface(this);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(pad, pad, pad, pad);
+        TextView title = new TextView(this);
+        title.setText(R.string.confirm_lines_title);
+        title.setTextSize(26);
+        title.setTypeface(font);
+        title.setTextColor(SignDialog.color(this,
+                R.attr.signCardTextSquare));
+        title.setBackgroundColor(SignDialog.color(this,
+                R.attr.signCardSecond));
+        title.setPadding(pad, pad / 2, pad, pad / 2);
+        SignAdapter.applySignFonts(title);
+        layout.addView(title);
+        android.widget.ScrollView scroll =
+                new android.widget.ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (String line : lines) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, pad / 2, 0, pad / 2);
+            TextView lineBox = new TextView(this);
+            lineBox.setTypeface(font);
+            lineBox.setTextSize(26);
+            lineBox.setGravity(android.view.Gravity.CENTER);
+            lineBox.setTextColor(SignDialog.color(this,
+                    R.attr.signCardTextSquare));
+            lineBox.setBackgroundColor(SignDialog.color(this,
+                    R.attr.signCardSecond));
+            lineBox.setMinWidth((int) (64 * density));
+            lineBox.setPadding(pad / 2, pad / 4, pad / 2, pad / 4);
+            lineBox.setText(line);
+            SignAdapter.applySignFonts(lineBox);
+            LinearLayout.LayoutParams boxParams =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+            boxParams.setMarginEnd(pad);
+            lineBox.setLayoutParams(boxParams);
+            row.addView(lineBox);
+            TextView direction = new TextView(this);
+            direction.setTypeface(font);
+            direction.setTextSize(20);
+            direction.setTextColor(SignDialog.color(this,
+                    R.attr.signCardText));
+            direction.setText(confirmDirectionText(line, options));
+            SignAdapter.applySignFonts(direction);
+            row.addView(direction);
+            list.addView(row);
+        }
+        scroll.addView(list);
+        layout.addView(scroll);
+        android.app.Dialog[] holder = new android.app.Dialog[1];
+        Button confirm = new Button(this);
+        confirm.setText(R.string.confirm_add_sign);
+        confirm.setTypeface(font);
+        confirm.setTextSize(28);
+        confirm.setMinHeight((int) (76 * density));
+        confirm.setTextColor(SignDialog.color(this,
+                R.attr.signCardTextSquare));
+        confirm.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(
+                        SignDialog.color(this,
+                                R.attr.signCardSecond)));
+        SignAdapter.applySignFonts(confirm);
+        confirm.setOnClickListener(v -> {
+            holder[0].dismiss();
+            onConfirm.run();
+        });
+        layout.addView(confirm);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        Button change = new Button(this);
+        change.setText(R.string.change_selection);
+        change.setTypeface(font);
+        change.setTextSize(22);
+        change.setMinHeight((int) (64 * density));
+        change.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        SignAdapter.applySignFonts(change);
+        change.setOnClickListener(v -> holder[0].dismiss());
+        buttons.addView(change);
+        Button cancelAll = new Button(this);
+        cancelAll.setText(R.string.cancel_all);
+        cancelAll.setTypeface(font);
+        cancelAll.setTextSize(22);
+        cancelAll.setMinHeight((int) (64 * density));
+        cancelAll.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        SignAdapter.applySignFonts(cancelAll);
+        cancelAll.setOnClickListener(v -> {
+            holder[0].dismiss();
+            onCancelAll.run();
+        });
+        buttons.addView(cancelAll);
+        layout.addView(buttons);
+        holder[0] = SignDialog.wrap(this, layout);
+    }
+
+    /** "Towards X" (both directions when both stop here). */
+    private String confirmDirectionText(
+            String line, List<StationLines.Option> options) {
+        List<String> destinations = new ArrayList<>();
+        for (StationLines.Option option : options) {
+            if (option.line.equals(line)
+                    && option.destination != null
+                    && !option.destination.isEmpty()
+                    && !destinations.contains(option.destination)) {
+                destinations.add(option.destination);
+            }
+        }
+        if (destinations.isEmpty()) {
+            return getString(R.string.direction_unknown);
+        }
+        StringBuilder text = new StringBuilder();
+        for (String destination : destinations) {
+            if (text.length() > 0) {
+                text.append("\n");
+            }
+            text.append(getString(R.string.towards)).append(' ')
+                    .append(localizedName(destination, null));
+        }
+        return text.toString();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode,
+                                           String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions,
+                grantResults);
+        if (requestCode == LOCATION_PERMISSION_REQUEST
+                && pendingLocationAction != null) {
+            Runnable action = pendingLocationAction;
+            pendingLocationAction = null;
+            // Granted or refused, the map carries on either way.
+            action.run();
+        }
+    }
+
+    /**
+     * Feeds the station map the "you are here" dot. Asks for the
+     * coarse location permission once; a refusal (or no fix)
+     * leaves the map exactly as it was, with a quiet note, and
+     * never blocks choosing a station.
+     */
+    private void startMyLocation(TileMapView map, TextView info,
+                                 android.app.Dialog[] holder,
+                                 boolean[] userMoved,
+                                 boolean[] centeredOnPreferred) {
+        if (holder[0] == null || !holder[0].isShowing()) {
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission
+                .ACCESS_COARSE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingLocationAction = () -> startMyLocation(map, info,
+                    holder, userMoved, centeredOnPreferred);
+            requestPermissions(new String[]{
+                    Manifest.permission.ACCESS_COARSE_LOCATION},
+                    LOCATION_PERMISSION_REQUEST);
+            return;
+        }
+        LocationManager manager = (LocationManager)
+                getSystemService(Context.LOCATION_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        boolean[] centeredOnMe = {false};
+        LocationListener listener = location -> {
+            if (holder[0] == null || !holder[0].isShowing()) {
+                return;
+            }
+            map.setMyLocation(location.getLatitude(),
+                    location.getLongitude(),
+                    location.hasAccuracy()
+                            ? location.getAccuracy() : 0f);
+            if (!centeredOnMe[0] && !userMoved[0]
+                    && !centeredOnPreferred[0]) {
+                centeredOnMe[0] = true;
+                map.zoomTo(location.getLatitude(),
+                        location.getLongitude(), 16.0, false);
+            }
+        };
+        boolean anyProvider = false;
+        for (String provider : manager.getProviders(true)) {
+            try {
+                Location last = manager.getLastKnownLocation(provider);
+                if (last != null) {
+                    listener.onLocationChanged(last);
+                }
+                manager.requestLocationUpdates(provider, 5_000, 10f,
+                        listener, Looper.getMainLooper());
+                anyProvider = true;
+            } catch (SecurityException | IllegalArgumentException e) {
+                // Coarse permission cannot use every provider;
+                // the ones it can use are enough for a dot.
+            }
+        }
+        if (!anyProvider) {
+            info.setText(R.string.location_off_hint);
+            SignAdapter.applySignFonts(info);
+        }
+        holder[0].setOnDismissListener(d -> {
+            try {
+                manager.removeUpdates(listener);
+            } catch (RuntimeException ignored) {
+                // Nothing to remove is fine.
+            }
+        });
     }
 
     /** City · direction line under a suggested stop. */
@@ -1678,7 +1921,8 @@ public class MainActivity extends AppCompatActivity {
         Button choose = new Button(this);
         choose.setText(R.string.choose_this_station);
         choose.setTypeface(font);
-        choose.setTextSize(20);
+        choose.setTextSize(24);
+        choose.setMinHeight((int) (72 * density));
         choose.setTextColor(SignDialog.color(this,
                 R.attr.signCardTextSquare));
         choose.setBackgroundTintList(android.content.res.ColorStateList
@@ -1859,6 +2103,8 @@ public class MainActivity extends AppCompatActivity {
         });
 
         holder[0] = SignDialog.wrap(this, layout);
+        startMyLocation(map, info, holder, userMoved,
+                centeredOnPreferred);
 
         // Stop list (cached after the first search, downloaded once
         // otherwise). Until it lands the map itself still moves.

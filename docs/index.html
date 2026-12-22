@@ -75,7 +75,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .maphint{font-size:15px;opacity:.75;padding:4px 2px 0!important;border:none!important}
 .sugg div{padding:8px 10px;font-size:22px;border-bottom:1px solid #999;cursor:pointer}
 .btnrow{display:flex;gap:10px;margin-top:16px}
-.btnrow button{flex:1;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;cursor:pointer;background:var(--accent);color:#fff}
+.btnrow button{flex:1;font-family:inherit;font-size:26px;font-weight:700;padding:16px 8px;min-height:76px;border:3px solid #000;cursor:pointer;background:var(--accent);color:#fff}
 .btnrow button.ghost{background:transparent;color:var(--ink)}
 #settings{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;z-index:20}
 #panel{position:absolute;top:0;inset-inline-start:0;height:100%;width:min(78vw,340px);background:var(--sign);border-inline-end:4px solid #000;padding:18px;overflow:auto}
@@ -91,7 +91,7 @@ body[data-theme=dark] .dlg input,body[data-theme=dark] .sugg{background:#d9dde6;
 body[data-theme=dark] footer{color:#d9dde6}
 footer{color:#fff;text-align:center;font-size:18px;opacity:.85;margin-top:18px}
 body[data-theme=dot] footer{color:var(--ink)}
-#openMapBtn,#chooseLinesBtn{width:100%;margin-top:10px;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;background:transparent;color:var(--ink);cursor:pointer}
+#openMapBtn,#chooseLinesBtn{width:100%;margin-top:10px;font-family:inherit;font-size:24px;font-weight:700;padding:14px 8px;min-height:64px;border:3px solid #000;background:transparent;color:var(--ink);cursor:pointer}
 #fullMapDlg{width:100dvw;height:100dvh;max-width:none;max-height:none;margin:0;border:none;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font)}
 #fullMapDlg::backdrop{background:rgba(0,0,0,.55)}
 .fm{display:flex;flex-direction:column;height:100%}
@@ -115,6 +115,9 @@ body[data-theme=dot] #openMapBtn,body[data-theme=dot] #chooseLinesBtn,body[data-
 #lineOpts .lo .route{font-size:21px;line-height:1.15}
 #lineOpts .lo .sub2{font-size:17px;font-weight:400;opacity:.75}
 #lineStatus{font-size:19px;margin-top:8px;display:none}
+#confirmList .lo{display:flex;align-items:center;gap:10px;padding:8px 2px;font-size:24px;font-weight:700;border-bottom:3px solid #000}
+#confirmList .lo .linebox{min-width:64px;font-size:28px;padding:4px 10px}
+body[data-theme=dot] #confirmList .lo{border-color:var(--accent)}
 body[data-theme=dot] #lineOpts{border-color:var(--accent)}
 body[data-theme=dot] #lineOpts .lo{border-color:var(--accent)}
 </style>
@@ -159,6 +162,16 @@ body[data-theme=dot] #lineOpts .lo{border-color:var(--accent)}
   </div>
 </div></dialog>
 
+<dialog id="confirmDlg"><div class="dlg">
+  <h2 id="confirmTitle"></h2>
+  <div id="confirmList"></div>
+  <div class="btnrow"><button id="confirmAdd"></button></div>
+  <div class="btnrow">
+    <button class="ghost" id="confirmChange"></button>
+    <button class="ghost" id="confirmCancelAll"></button>
+  </div>
+</div></dialog>
+
 <dialog id="fullMapDlg"><div class="fm">
   <div class="fmbar"><h2 id="fmTitle"></h2><button type="button" id="fmClose"></button></div>
   <div id="fmHint" role="status"></div>
@@ -180,7 +193,7 @@ const STR={
   err:'מקור הנתונים לא זמין · הקש על השלט לנסות שוב',updated:'עודכן עכשיו',
   lastGone:'האחרון כבר יצא',tomorrow:'מחר',searching:'מחפש תחנות…',towards:'לכיוון',map:'מפה',mapHint:'גרור להזזה, צבוט או גלגל להגדלה, לחץ על הסיכה לבחירת התחנה',stopNo:'מס׳ ',
   chooseMap:'בחירת תחנה מהמפה',chooseLines:'בחירת קווים מהתחנה',loadingLines:'בודק אילו קווים עוצרים כאן…',noLines:'לא נמצאו קווים לתחנה הזאת — אפשר להקליד קווים ידנית',linesErr:'לא הצלחתי לטעון את הקווים — אפשר להקליד אותם ידנית',pickLines:'הקש על קווים כדי לבחור אותם',mapTitle:'בחירת תחנה מהמפה',selectStop:'בחר תחנה זו',
-  mapLoading:'טוען תחנות…',mapErr:'לא הצלחתי לטעון תחנות · סגור ונסה שוב',
+  mapLoading:'טוען תחנות…',mapErr:'לא הצלחתי לטעון תחנות · סגור ונסה שוב',confirmTitle:'הקווים האלה בתחנה הזאת?',confirmAdd:'אישור והוספה',change:'שינוי',cancelAll:'ביטול הכול',dirUnknown:'הכיוון עוד לא ידוע',locOff:'המיקום לא מוצג — המפה עובדת גם בלעדיו',
   zoomHint:'הגדל את המפה כדי לראות תחנות בודדות',inArea:n=>n+' תחנות באזור הנראה',
   noStopsHere:'אין תחנות באזור הנראה · הזז או הגדל',
   foot:'זמנים חיים · נקודה מלאה = חי · חלולה = לוח זמנים',del:'מחק',up:'▲',down:'▼',
@@ -192,7 +205,7 @@ const STR={
   err:'Data source unavailable · tap sign to retry',updated:'Updated now',
   lastGone:'Last one already left',tomorrow:'tomorrow',searching:'Searching stops…',towards:'Towards',map:'Map',mapHint:'Drag to move, pinch or scroll to zoom, tap the pin to choose this stop',stopNo:'No. ',
   chooseMap:'Choose a stop from the map',chooseLines:'Choose lines at this station',loadingLines:'Checking which lines stop here…',noLines:'No lines found for this station — you can type lines manually',linesErr:'Could not load the lines — you can type them manually',pickLines:'Tap lines to choose them',mapTitle:'Choose a stop from the map',selectStop:'Select this stop',
-  mapLoading:'Loading stops…',mapErr:'Could not load stops · close and try again',
+  mapLoading:'Loading stops…',mapErr:'Could not load stops · close and try again',confirmTitle:'These lines at this station?',confirmAdd:'Confirm and add',change:'Change',cancelAll:'Cancel everything',dirUnknown:'Direction not known yet',locOff:'No location shown — the map still works without it',
   zoomHint:'Zoom in to see individual stops',inArea:n=>n+' stops in view',
   noStopsHere:'No stops in view · move or zoom in',
   foot:'Live times · filled dot = live · hollow = timetable',del:'Delete',up:'▲',down:'▼',
@@ -428,16 +441,27 @@ document.querySelectorAll('#panel .opt').forEach(b=>b.onclick=()=>{
    week merged with the second live source (which covers lines
    the timetable is missing entirely). Tapping a line mirrors it
    into the lines field, so manual typing still works the same. */
-let lineOptsGen=0;
+let lineOptsGen=0,lastLineOpts=[];
 function hideLineOpts(){lineOptsGen++;$('#lineOpts').style.display='none';
   $('#lineStatus').style.display='none'}
 async function stationLines(code){
   const plannedP=(async()=>{
-    const u=STRIDE+'/gtfs_ride_stops/list?gtfs_stop__code='+encodeURIComponent(code)
-      +'&arrival_time_from='+encodeURIComponent(new Date().toISOString())
-      +'&arrival_time_to='+encodeURIComponent(new Date(Date.now()+7*86400e3).toISOString())
-      +'&limit=5000&order_by='+encodeURIComponent('arrival_time asc');
-    const rows=await fetchJson(u);
+    /* Past week, one service day (04:00-04:00) per query: the
+       coming week's timetable is often not loaded into the
+       source yet, so late at night a future-only query returned
+       almost nothing and only lines still arriving showed. */
+    const dayStart=new Date();dayStart.setHours(4,0,0,0);
+    if(Date.now()<dayStart.getTime())dayStart.setDate(dayStart.getDate()-1);
+    const windows=await Promise.allSettled([7,6,5,4,3,2,1,0].map(async ago=>{
+      const from=new Date(dayStart.getTime()-ago*86400e3);
+      const to=new Date(from.getTime()+86400e3);
+      const u=STRIDE+'/gtfs_ride_stops/list?gtfs_stop__code='+encodeURIComponent(code)
+        +'&arrival_time_from='+encodeURIComponent(from.toISOString())
+        +'&arrival_time_to='+encodeURIComponent(to.toISOString())
+        +'&limit=10000&order_by='+encodeURIComponent('arrival_time asc');
+      return fetchJson(u)}));
+    if(windows.every(r=>r.status==='rejected'))throw new Error('planned');
+    const rows=windows.flatMap(r=>r.status==='fulfilled'?r.value:[]);
     return rows.filter(r=>r.gtfs_route__route_short_name).map(r=>({
       line:String(r.gtfs_route__route_short_name).trim(),
       dest:destFromLong(r.gtfs_route__route_long_name,r.gtfs_route__route_direction),
@@ -478,6 +502,7 @@ async function loadLineOpts(code){
   if(gen!==lineOptsGen)return;
   if(!opts){status.textContent=t().linesErr;return}
   if(!opts.length){status.textContent=t().noLines;return}
+  lastLineOpts=opts;
   status.textContent=t().pickLines;
   const draw=()=>{box.innerHTML=opts.map(o=>{
     const cities=o.originCity&&o.destCity&&o.originCity!==o.destCity;
@@ -581,7 +606,17 @@ function makeStopMap(s,onPin){
     g.fillStyle='#c81e1e';g.fill();g.lineWidth=3;g.strokeStyle='#fff';g.stroke();
     g.beginPath();g.arc(px,py-28,15,0,7);g.fillStyle='#c81e1e';g.fill();g.stroke();
     g.beginPath();g.arc(px,py-28,6,0,7);g.fillStyle='#fff';g.fill();
-    g.fillStyle='rgba(40,40,40,.85)';g.font='11px sans-serif';
+    if(fm.me){ /* "you are here" blue dot with accuracy halo */
+    const x=w/2+(fm.me.fx-fm.cfx)*world,y=h/2+(fm.me.fy-fm.cfy)*world;
+    if(x>-80&&x<w+80&&y>-80&&y<h+80){
+      if(fm.me.acc>0){
+        const mpp=156543.03392*Math.cos(fm.me.lat*Math.PI/180)/2**fm.zoom;
+        const rad=fm.me.acc/mpp;
+        if(rad>14){g.beginPath();g.arc(x,y,Math.min(rad,w),0,7);
+          g.fillStyle='rgba(30,110,255,.18)';g.fill()}}
+      g.beginPath();g.arc(x,y,9,0,7);g.fillStyle='#1e6eff';g.fill();
+      g.lineWidth=3.5;g.strokeStyle='#fff';g.stroke()}}
+  g.fillStyle='rgba(40,40,40,.85)';g.font='11px sans-serif';
     g.fillText('© OpenStreetMap',r.width-92,r.height-6)}
   function zoomBy(d,fx,fy){const r=wrap.getBoundingClientRect();
     const nz=Math.max(13,Math.min(19,zoom+d));if(nz===zoom)return;
@@ -631,9 +666,10 @@ function makeStopMap(s,onPin){
    embedded map above), stations from the data already loaded for search,
    grid clustering capped at ~80 markers, tap a station to fill the form.
    Opens as a second modal dialog over the add dialog, so the form (lines
-   typed so far) is kept. No geolocation. */
+   typed so far) is kept. A blue dot shows where you are
+   when location is allowed; refusal never blocks the map. */
 const fm={open:false,zoom:13,cfx:null,cfy:null,needCenter:false,stops:null,
-  markers:[],tiles:new Map(),sel:null,raf:0,hintTxt:''};
+  markers:[],tiles:new Map(),sel:null,raf:0,hintTxt:'',me:null,watchId:null,centeredOnMe:false};
 function fracOf(lat,lon){const r=lat*Math.PI/180;
   return[(lon+180)/360,(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2]}
 function fmSchedule(){if(fm.raf)return;
@@ -744,12 +780,28 @@ function fmShowCard(s){
     }catch(e){}
   })();
 }
+function fmStartLocation(){
+  /* Ask once per map opening; refusal or no fix leaves the map
+     exactly as it was, with a quiet note, never blocking. */
+  if(fm.watchId!=null)return;
+  if(!navigator.geolocation){$('#fmHint').textContent=t().locOff;return}
+  fm.watchId=navigator.geolocation.watchPosition(pos=>{
+    const lat=pos.coords.latitude,lon=pos.coords.longitude;
+    const[fx,fy]=fracOf(lat,lon);
+    fm.me={lat,lon,fx,fy,acc:pos.coords.accuracy||0};
+    if(!fm.centeredOnMe&&fm.needCenter){
+      fm.centeredOnMe=true;fm.needCenter=false;
+      fm.cfx=fx;fm.cfy=fy;fm.zoom=15}
+    fmSchedule();
+  },()=>{$('#fmHint').textContent=t().locOff;fm.hintTxt=''},
+  {enableHighAccuracy:false,maximumAge:30000,timeout:15000});
+}
 async function openFullMap(){
   $('#fmTitle').textContent=t().mapTitle;
   $('#fmClose').textContent=t().close;
   fmHideCard();fm.hintTxt='';
   const dlg=$('#fullMapDlg');if(!dlg.open)dlg.showModal();
-  fm.open=true;
+  fm.open=true;fmStartLocation();
   if(fm.cfx==null){ /* first open: Jerusalem until the stops are known */
     [fm.cfx,fm.cfy]=fracOf(31.7767,35.2345);fm.zoom=13;fm.needCenter=true}
   fmSchedule();
@@ -772,7 +824,11 @@ async function openFullMap(){
 }
 $('#openMapBtn').onclick=openFullMap;
 $('#fmClose').onclick=()=>$('#fullMapDlg').close();
-$('#fullMapDlg').addEventListener('close',()=>{fm.open=false;fmHideCard()});
+$('#fullMapDlg').addEventListener('close',()=>{
+  fm.open=false;fmHideCard();
+  if(fm.watchId!=null&&navigator.geolocation)
+    navigator.geolocation.clearWatch(fm.watchId);
+  fm.watchId=null});
 $('#fmCardClose').onclick=()=>{fmHideCard();fmDraw()};
 $('#fmSelect').onclick=()=>{
   if(!fm.sel)return;
@@ -910,15 +966,39 @@ $('#stopInput').addEventListener('input',e=>{
     }catch(err){box.innerHTML='<div>'+t().err+'</div>'}
   },350);
 });
+let pendingSign=null;
 $('#doAdd').onclick=()=>{
   const lines=$('#linesInput').value.split(',')
     .map(s=>s.trim().replace(/\s+/g,'')).filter(Boolean);
   const raw=$('#stopInput').value.trim();
   const stop=chosenStop?chosenStop.code:(raw.match(/\d{3,6}/)||[])[0];
   if(!lines.length||!stop)return;
-  signs.push({stop,lines,name:chosenStop?chosenStop.name:''});
-  save();$('#addDlg').close();render();
+  /* Confirmation list first: each picked line with the direction
+     it runs at this station. Change returns to the form as it
+     stands; cancel-everything closes both dialogs. */
+  pendingSign={stop,lines,name:chosenStop?chosenStop.name:''};
+  $('#confirmTitle').textContent=t().confirmTitle;
+  $('#confirmAdd').textContent=t().confirmAdd;
+  $('#confirmChange').textContent=t().change;
+  $('#confirmCancelAll').textContent=t().cancelAll;
+  $('#confirmList').innerHTML=lines.map(line=>{
+    const dests=[...new Set(lastLineOpts
+      .filter(o=>o.line===line&&o.dest).map(o=>o.dest))];
+    const dir=dests.length
+      ?dests.map(d=>esc(t().towards+' '+d)).join('<br>')
+      :esc(t().dirUnknown);
+    return '<div class="lo"><span class="linebox">'+esc(line)
+      +'</span><span>'+dir+'</span></div>'}).join('');
+  $('#confirmDlg').showModal();
 };
+$('#confirmAdd').onclick=()=>{
+  if(!pendingSign)return;
+  signs.push(pendingSign);pendingSign=null;
+  save();$('#confirmDlg').close();$('#addDlg').close();render();
+};
+$('#confirmChange').onclick=()=>{pendingSign=null;$('#confirmDlg').close()};
+$('#confirmCancelAll').onclick=()=>{
+  pendingSign=null;$('#confirmDlg').close();$('#addDlg').close()};
 /* duck easter egg: 10 taps on Lines */
 let taps=0;
 $('#appname').onclick=()=>{if(++taps>=10){taps=0;

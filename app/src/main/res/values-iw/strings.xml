@@ -85,4 +85,11 @@
     <string name="no_lines_found_manual">לא נמצאו קווים לתחנה הזאת — אפשר להקליד קווים ידנית</string>
     <string name="lines_load_failed_manual">לא הצלחתי לטעון את הקווים — אפשר להקליד אותם ידנית</string>
     <string name="choose_lines_hint">הקש על קווים כדי לבחור אותם</string>
+    <string name="confirm_lines_title">הקווים האלה בתחנה הזאת?</string>
+    <string name="confirm_add_sign">אישור והוספה</string>
+    <string name="change_selection">שינוי</string>
+    <string name="cancel_all">ביטול הכול</string>
+    <string name="direction_unknown">הכיוון עוד לא ידוע</string>
+    <string name="my_location">המיקום שלי</string>
+    <string name="location_off_hint">המיקום לא מוצג — המפה עובדת גם בלעדיו</string>
 </resources>

@@ -21,7 +21,10 @@ import java.util.concurrent.Future;
 /**
  * Every line that stops at one station, for the add-sign picker.
  * Two sources are merged: the planned timetable (all lines over
- * the coming week, so infrequent lines appear too) and the second
+ * the past week, so infrequent lines appear too; the coming
+ * week's timetable is often not loaded into the source yet, so
+ * late at night a future-only query returned almost nothing and
+ * only the few lines still arriving showed) and the second
  * live source (covers lines the timetable source is missing
  * entirely, verified 2026-12-22 for line 402). Either source
  * alone is enough; only when both fail is it an error.
@@ -87,18 +90,70 @@ public class StationLines {
         }
     }
 
+    /**
+     * Service-day starts (04:00) covering the past week plus
+     * today, oldest first. Visible for tests.
+     */
+    static List<ZonedDateTime> plannedWindowStarts(ZonedDateTime now) {
+        ZonedDateTime today = now.withHour(4).withMinute(0)
+                .withSecond(0).withNano(0);
+        if (now.isBefore(today)) {
+            today = today.minusDays(1);
+        }
+        List<ZonedDateTime> starts = new ArrayList<>();
+        for (int daysAgo = 7; daysAgo >= 0; daysAgo--) {
+            starts.add(today.minusDays(daysAgo));
+        }
+        return starts;
+    }
+
     private static List<Option> fetchPlanned(String stopCode)
             throws ProviderException {
-        ZonedDateTime now = ZonedDateTime.now(OpenBusProvider.ISRAEL);
-        String url = OpenBusProvider.BASE_URL + "/gtfs_ride_stops/list"
-                + "?gtfs_stop__code=" + encode(stopCode.trim())
-                + "&arrival_time_from="
-                + encode(now.toOffsetDateTime().toString())
-                + "&arrival_time_to="
-                + encode(now.plusDays(7).toOffsetDateTime().toString())
-                + "&limit=5000&order_by="
-                + encode("arrival_time asc");
-        return parsePlanned(HttpJsonClient.get(url, 30_000));
+        // One query per service day, in parallel: a single week
+        // query hits the row limit on busy stations and the
+        // frequent lines crowd out the rest, and a future-only
+        // query is empty until the source loads the new week.
+        List<ZonedDateTime> starts = plannedWindowStarts(
+                ZonedDateTime.now(OpenBusProvider.ISRAEL));
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Future<List<Option>>> futures = new ArrayList<>();
+            for (ZonedDateTime start : starts) {
+                futures.add(pool.submit(() -> {
+                    String url = OpenBusProvider.BASE_URL
+                            + "/gtfs_ride_stops/list"
+                            + "?gtfs_stop__code="
+                            + encode(stopCode.trim())
+                            + "&arrival_time_from=" + encode(
+                                    start.toOffsetDateTime().toString())
+                            + "&arrival_time_to=" + encode(start
+                                    .plusDays(1).toOffsetDateTime()
+                                    .toString())
+                            + "&limit=10000&order_by="
+                            + encode("arrival_time asc");
+                    return parsePlanned(
+                            HttpJsonClient.get(url, 30_000));
+                }));
+            }
+            List<Option> all = new ArrayList<>();
+            ProviderException failure = null;
+            for (Future<List<Option>> future : futures) {
+                try {
+                    all.addAll(future.get());
+                } catch (Exception e) {
+                    if (failure == null) {
+                        failure = new ProviderException(
+                                "Station lines lookup failed", e);
+                    }
+                }
+            }
+            if (all.isEmpty() && failure != null) {
+                throw failure;
+            }
+            return merge(all, null);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     /** Parses a gtfs_ride_stops response. Visible for tests. */

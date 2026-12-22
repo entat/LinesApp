@@ -85,4 +85,11 @@
     <string name="no_lines_found_manual">No se encontraron líneas para esta estación: puedes escribirlas a mano</string>
     <string name="lines_load_failed_manual">No pude cargar las líneas: puedes escribirlas a mano</string>
     <string name="choose_lines_hint">Toca las líneas para elegirlas</string>
+    <string name="confirm_lines_title">¿Estas líneas en esta estación?</string>
+    <string name="confirm_add_sign">Confirmar y añadir</string>
+    <string name="change_selection">Cambiar</string>
+    <string name="cancel_all">Cancelar todo</string>
+    <string name="direction_unknown">Dirección aún desconocida</string>
+    <string name="my_location">Mi ubicación</string>
+    <string name="location_off_hint">Ubicación no mostrada: el mapa funciona sin ella</string>
 </resources>

@@ -78,6 +78,24 @@ public class StationLinesTest {
     }
 
     @Test
+    public void plannedWindowsCoverPastWeekServiceDays() {
+        // Late at night the coming week is not in the source yet;
+        // the picker must still list every line, from the past
+        // week of service days (04:00 to 04:00).
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.of(
+                2026, 12, 23, 0, 35, 0, 0, OpenBusProvider.ISRAEL);
+        java.util.List<java.time.ZonedDateTime> starts =
+                StationLines.plannedWindowStarts(now);
+        assertEquals(8, starts.size());
+        assertEquals(java.time.ZonedDateTime.of(
+                2026, 12, 15, 4, 0, 0, 0, OpenBusProvider.ISRAEL),
+                starts.get(0));
+        assertEquals(java.time.ZonedDateTime.of(
+                2026, 12, 22, 4, 0, 0, 0, OpenBusProvider.ISRAEL),
+                starts.get(7));
+    }
+
+    @Test
     public void mergeKeepsBothDirectionsOfSameLine() {
         List<StationLines.Option> merged = StationLines.merge(
                 java.util.Collections.singletonList(

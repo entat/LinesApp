@@ -68,6 +68,9 @@ final class TileMapView extends View {
     private final int clusterText;
     private List<StationMapLogic.Marker> markers = new ArrayList<>();
     private String selectedStopCode;
+    private Double myLat;
+    private Double myLon;
+    private float myAccuracyMeters;
     private long lastViewportNotifyMillis;
     private final float density;
     private final ExecutorService tileExecutor =
@@ -177,6 +180,14 @@ final class TileMapView extends View {
         this.markers = markers == null
                 ? new ArrayList<>() : new ArrayList<>(markers);
         this.selectedStopCode = selectedStopCode;
+        invalidate();
+    }
+
+    /** The "you are here" dot; null clears it. */
+    void setMyLocation(Double lat, Double lon, float accuracyMeters) {
+        myLat = lat;
+        myLon = lon;
+        myAccuracyMeters = accuracyMeters;
         invalidate();
     }
 
@@ -461,6 +472,7 @@ final class TileMapView extends View {
         }
         if (mapListener != null) {
             drawMarkers(canvas);
+            drawMyLocation(canvas);
         } else {
             float[] pin = pinScreen();
             drawPin(canvas, pin[0], pin[1], 15f);
@@ -576,6 +588,39 @@ final class TileMapView extends View {
             float[] pos = screenPos(selected.lat, selected.lon);
             drawPin(canvas, pos[0], pos[1], 16f);
         }
+    }
+
+    /** Blue dot with a white ring and a soft accuracy circle. */
+    private void drawMyLocation(Canvas canvas) {
+        if (myLat == null || myLon == null) {
+            return;
+        }
+        float[] pos = screenPos(myLat, myLon);
+        if (pos[0] < -80 || pos[0] > getWidth() + 80
+                || pos[1] < -80 || pos[1] > getHeight() + 80) {
+            return;
+        }
+        if (myAccuracyMeters > 0) {
+            // Metres per pixel at this zoom and latitude.
+            double metersPerPixel = 156543.03392
+                    * Math.cos(Math.toRadians(myLat))
+                    / Math.pow(2, zoom) / density;
+            float radius = (float) (myAccuracyMeters / metersPerPixel);
+            if (radius > 14 * density) {
+                Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
+                halo.setColor(Color.argb(45, 30, 110, 255));
+                canvas.drawCircle(pos[0], pos[1],
+                        Math.min(radius, getWidth()), halo);
+            }
+        }
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(Color.rgb(30, 110, 255));
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ring.setColor(Color.WHITE);
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setStrokeWidth(3.5f * density);
+        canvas.drawCircle(pos[0], pos[1], 9 * density, fill);
+        canvas.drawCircle(pos[0], pos[1], 9 * density, ring);
     }
 
     private void drawPin(Canvas canvas, float x, float y, float radiusDp) {
