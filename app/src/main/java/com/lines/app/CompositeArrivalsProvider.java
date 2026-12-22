@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 public class CompositeArrivalsProvider implements ArrivalsProvider {
 
     private final CurlbusProvider live = new CurlbusProvider();
+    private final SecondLiveProvider live2 = new SecondLiveProvider();
     private final OpenBusProvider planned = new OpenBusProvider();
     // Timetable results barely change minute to minute, but the
     // source takes seconds per query. Cache them: a sign with
@@ -122,6 +123,43 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
             }
             liveError = e;
             missing.addAll(lines);
+        }
+        if (!missing.isEmpty()) {
+            // Second live source for the lines the first one missed
+            // or refused: real SIRI times beat the timetable, and
+            // on 2026-12-22 the first source answered HTTP 403 to
+            // everything while this one returned live arrivals.
+            try {
+                String json2 = live2.fetchStopJson(stopCode);
+                List<String> stillMissing = new ArrayList<>();
+                for (String line : missing) {
+                    ProviderResult result2 =
+                            SecondLiveProvider.parse(json2, line.trim());
+                    if (liveStopName == null) {
+                        liveStopName = result2.stopName;
+                    }
+                    if (result2.arrivals.isEmpty()) {
+                        stillMissing.add(line);
+                    } else {
+                        results.add(result2);
+                    }
+                }
+                missing = stillMissing;
+                if (!missing.isEmpty() && liveError != null
+                        && !results.isEmpty()) {
+                    // Some lines are live now; the remaining ones
+                    // still deserve the timetable below.
+                } else if (missing.isEmpty()) {
+                    liveError = null;
+                }
+            } catch (ProviderException e2) {
+                if (e2.invalidStop && liveError == null) {
+                    throw e2;
+                }
+                if (liveError == null) {
+                    liveError = e2;
+                }
+            }
         }
         if (!results.isEmpty() && onLiveResults != null) {
             onLiveResults.accept(new ArrayList<>(results));

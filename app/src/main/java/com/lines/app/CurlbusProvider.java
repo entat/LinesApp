@@ -75,7 +75,12 @@ public class CurlbusProvider implements ArrivalsProvider {
             try {
                 json = HttpJsonClient.get(BASE_URL + code, 8_000);
             } catch (ProviderException first) {
-                if (first.invalidStop) {
+                if (first.invalidStop
+                        || (first.getMessage() != null
+                        && first.getMessage().startsWith("HTTP 403"))) {
+                    // A 403 refusal (verified 2026-12-22) does not
+                    // heal on retry; go straight to the second
+                    // live source instead of wasting a cycle.
                     throw first;
                 }
                 // The live source sometimes answers a phone with a

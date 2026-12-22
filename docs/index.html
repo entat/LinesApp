@@ -241,6 +241,24 @@ async function liveArrivals(sign){
   }
   return {name:nameOf(j.stop_info&&j.stop_info.name),arrivals:out};
 }
+async function liveArrivals2(sign){
+  // Second live source: on 2026-12-22 the first answered HTTP 403
+  // to everything while this one returned real SIRI arrivals.
+  const j=await fetchJson('https://api.ginzburg.io/il_transport/siri/get_routes_for_stop/'
+    +encodeURIComponent(sign.stop),{headers:{Accept:'application/json'}});
+  const out=[],seen=new Set();
+  for(const v of (j.incoming_routes||[])){
+    const route=v.route||{},line=route.short_name;
+    if(!sign.lines.some(l=>l.toLowerCase()===String(line).toLowerCase()))continue;
+    const eta=Date.parse(v.expected_arrival_time);
+    if(!eta)continue;
+    const key=line+'|'+Math.floor(eta/60000)+'|'+route.to_stop_name;
+    if(seen.has(key))continue;seen.add(key);
+    out.push({line,eta,live:true,dest:route.to_stop_name||'',
+      oper:(route.agency&&route.agency.name)||'',cancelled:false});
+  }
+  return {name:(j.stop_info&&j.stop_info.name)||'',arrivals:out};
+}
 const STRIDE='https://open-bus-stride-api.hasadna.org.il';
 function cleanDest(d){if(!d)return '';let x=String(d).split('/')[0];
   x=x.replace(/-[^-]*-#\d+$/,'').replace(/-#\d+$/,'').replace(/-\d+$/,'').trim();
@@ -271,7 +289,10 @@ async function refreshSignInner(sign,el){
   const body=el.querySelector('.body'),status=el.querySelector('.statustext');
   try{
     let res=await liveArrivals(sign).catch(()=>null);
-    if(!res){await new Promise(r=>setTimeout(r,600));res=await liveArrivals(sign).catch(()=>null)}
+    if(!res||!res.arrivals.length){
+      const res2=await liveArrivals2(sign).catch(()=>null);
+      if(res2&&res2.arrivals.length)res=res2;
+    }
     let arr=res?res.arrivals.filter(a=>a.eta>Date.now()-90000):[];
     if(res&&res.name){sign.name=res.name;save()}
     if(!arr.length){
@@ -610,7 +631,7 @@ function fmShowCard(s){
   if(typedLine&&!cached)(async()=>{ /* direction, same cheap lookup as suggestions */
     try{
       let dest='';
-      const live=await liveArrivals({stop:s.code,lines:[typedLine]}).catch(()=>null);
+      const live=await liveArrivals({stop:s.code,lines:[typedLine]}).catch(()=>null).then(async r=>(r&&r.arrivals.length)?r:liveArrivals2({stop:s.code,lines:[typedLine]}).catch(()=>r));
       if(live&&live.arrivals.length)dest=cleanDest(live.arrivals[0].dest);
       if(!dest){
         const p=await Promise.race([
@@ -772,7 +793,7 @@ $('#stopInput').addEventListener('input',e=>{
         if(dirCache.has(key))return; // already shown above, instantly
         try{
           let dest='';
-          const live=await liveArrivals({stop:s.code,lines:[typedLine]}).catch(()=>null);
+          const live=await liveArrivals({stop:s.code,lines:[typedLine]}).catch(()=>null).then(async r=>(r&&r.arrivals.length)?r:liveArrivals2({stop:s.code,lines:[typedLine]}).catch(()=>r));
           if(live&&live.arrivals.length)dest=cleanDest(live.arrivals[0].dest);
           if(!dest){ // planned fallback is slow: cap the wait, one row
             const p=await Promise.race([

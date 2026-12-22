@@ -208,4 +208,31 @@ public class ProviderParsingTest {
         assertEquals("39", merged.arrivals.get(2).lineNumber);
         assertFalse(merged.scheduledOnly);
     }
+
+    @Test
+    public void secondLive_parsesRealShapeAndDedupes() throws Exception {
+        // Shape captured live 2026-12-22 from stop 9895, line 39,
+        // including the duplicated journey record the feed sent.
+        String json = "{\"stop_info\":{\"name\":\"צומת גבעת מרדכי/בייט\"},"
+                + "\"incoming_routes\":["
+                + "{\"eta\":11,\"expected_arrival_time\":\"2026-12-22T14:24:00+02:00\","
+                + "\"route\":{\"short_name\":\"39\",\"to_stop_name\":\"מרכז תחבורתי הארזים/הורדה\","
+                + "\"agency\":{\"name\":\"אגד\"}}},"
+                + "{\"eta\":11,\"expected_arrival_time\":\"2026-12-22T14:24:00+02:00\","
+                + "\"route\":{\"short_name\":\"39\",\"to_stop_name\":\"מרכז תחבורתי הארזים/הורדה\","
+                + "\"agency\":{\"name\":\"אגד\"}}},"
+                + "{\"eta\":22,\"expected_arrival_time\":\"2026-12-22T14:35:00+02:00\","
+                + "\"route\":{\"short_name\":\"39א\",\"to_stop_name\":\"מרכז תחבורתי הארזים/הורדה\","
+                + "\"agency\":{\"name\":\"אגד\"}}}"
+                + "]}";
+        ProviderResult result = SecondLiveProvider.parse(json, "39");
+        assertEquals("צומת גבעת מרדכי/בייט", result.stopName);
+        assertFalse(result.scheduledOnly);
+        assertEquals(1, result.arrivals.size());
+        assertTrue(result.arrivals.get(0).live);
+        assertEquals("אגד", result.arrivals.get(0).operator);
+        ProviderResult alef = SecondLiveProvider.parse(json, "39א");
+        assertEquals(1, alef.arrivals.size());
+        assertTrue(alef.arrivals.get(0).live);
+    }
 }
