@@ -1159,10 +1159,145 @@ public class MainActivity extends AppCompatActivity {
         ListView lvSuggestions = dialogView.findViewById(R.id.lvStopSuggestions);
         Button btnDialogAdd = dialogView.findViewById(R.id.btnDialogAdd);
         Button btnChooseOnMap = dialogView.findViewById(R.id.btnChooseOnMap);
+        Button btnChooseLines = dialogView.findViewById(R.id.btnChooseLines);
+        ListView lvLineOptions = dialogView.findViewById(R.id.lvLineOptions);
         for (TextView view : new TextView[]{tvTitle, etLineNumber,
-                etStationNumber, tvStatus, btnDialogAdd, btnChooseOnMap}) {
+                etStationNumber, tvStatus, btnDialogAdd, btnChooseOnMap,
+                btnChooseLines}) {
             view.setTypeface(dialogFont);
         }
+
+        // Lines at the chosen station, ticked in the list and
+        // mirrored into the line field, so manual typing and
+        // picking stay the same sign either way.
+        List<StationLines.Option> lineOptions = new ArrayList<>();
+        java.util.Set<String> pickedLines = new java.util.LinkedHashSet<>(
+                SignData.parseLinesInput(etLineNumber.getText().toString()));
+        int[] linesGeneration = {0};
+        ArrayAdapter<StationLines.Option> lineOptionsAdapter =
+                new ArrayAdapter<StationLines.Option>(this,
+                        android.R.layout.simple_list_item_1, lineOptions) {
+                    @Override
+                    public View getView(int position, View convertView,
+                                        ViewGroup parent) {
+                        StationLines.Option option = getItem(position);
+                        TypedValue value = new TypedValue();
+                        getTheme().resolveAttribute(
+                                R.attr.signCardText, value, true);
+                        LinearLayout row = new LinearLayout(MainActivity.this);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                        int pad = (int) (10 * getResources()
+                                .getDisplayMetrics().density);
+                        row.setPadding(pad, pad / 2, pad, pad / 2);
+                        TextView tick = new TextView(MainActivity.this);
+                        tick.setTypeface(dialogFont);
+                        tick.setTextSize(24);
+                        tick.setTextColor(value.data);
+                        boolean picked = pickedLines.contains(option.line);
+                        tick.setText(picked ? "\u2713 " : "\u2610 ");
+                        row.addView(tick);
+                        LinearLayout texts = new LinearLayout(MainActivity.this);
+                        texts.setOrientation(LinearLayout.VERTICAL);
+                        texts.setLayoutParams(new LinearLayout.LayoutParams(
+                                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                        TextView title = new TextView(MainActivity.this);
+                        title.setTypeface(dialogFont);
+                        title.setTextSize(24);
+                        title.setTextColor(value.data);
+                        title.setText(option.line);
+                        SignAdapter.applySignFonts(title);
+                        texts.addView(title);
+                        String sub = "";
+                        if (option.destination != null
+                                && !option.destination.isEmpty()) {
+                            sub = getString(R.string.towards) + " "
+                                    + localizedName(option.destination, null);
+                        }
+                        if (option.operator != null
+                                && !option.operator.isEmpty()) {
+                            sub += (sub.isEmpty() ? "" : " \u00b7 ")
+                                    + localizedName(option.operator, null);
+                        }
+                        if (!sub.isEmpty()) {
+                            TextView subView = new TextView(MainActivity.this);
+                            subView.setTypeface(dialogFont);
+                            subView.setTextSize(16);
+                            subView.setTextColor(value.data);
+                            subView.setAlpha(0.75f);
+                            subView.setText(sub);
+                            SignAdapter.applySignFonts(subView);
+                            texts.addView(subView);
+                        }
+                        row.addView(texts);
+                        row.setAlpha(picked ? 1f : 0.85f);
+                        return row;
+                    }
+                };
+        lvLineOptions.setAdapter(lineOptionsAdapter);
+        lvLineOptions.setOnItemClickListener((parent, view, position, id) -> {
+            String line = lineOptions.get(position).line;
+            if (!pickedLines.remove(line)) {
+                pickedLines.add(line);
+            }
+            etLineNumber.setText(String.join(", ", pickedLines));
+            lineOptionsAdapter.notifyDataSetChanged();
+        });
+        java.util.function.Consumer<String> loadStationLines = station -> {
+            if (!StopSearch.isNumeric(station)) {
+                showDialogError(tvStatus,
+                        R.string.choose_station_from_list);
+                return;
+            }
+            int generation = ++linesGeneration[0];
+            pickedLines.clear();
+            pickedLines.addAll(SignData.parseLinesInput(
+                    etLineNumber.getText().toString()));
+            TypedValue statusColor = new TypedValue();
+            getTheme().resolveAttribute(
+                    R.attr.signCardText, statusColor, true);
+            tvStatus.setTextColor(statusColor.data);
+            tvStatus.setText(R.string.loading_lines);
+            SignAdapter.applySignFonts(tvStatus);
+            tvStatus.setVisibility(View.VISIBLE);
+            executor.execute(() -> {
+                List<StationLines.Option> found = null;
+                try {
+                    found = StationLines.fetch(station);
+                } catch (Exception ignored) {
+                    // Honest error below; manual typing still works.
+                }
+                List<StationLines.Option> result = found;
+                runOnUiThread(() -> {
+                    if (generation != linesGeneration[0]
+                            || !station.equals(etStationNumber.getText()
+                            .toString().trim())) {
+                        return;
+                    }
+                    if (result == null) {
+                        lvLineOptions.setVisibility(View.GONE);
+                        showDialogError(tvStatus,
+                                R.string.lines_load_failed_manual);
+                        return;
+                    }
+                    if (result.isEmpty()) {
+                        lvLineOptions.setVisibility(View.GONE);
+                        showDialogError(tvStatus,
+                                R.string.no_lines_found_manual);
+                        return;
+                    }
+                    lineOptions.clear();
+                    lineOptions.addAll(result);
+                    lineOptionsAdapter.notifyDataSetChanged();
+                    lvLineOptions.setVisibility(View.VISIBLE);
+                    tvStatus.setText(R.string.choose_lines_hint);
+                    SignAdapter.applySignFonts(tvStatus);
+                    tvStatus.setVisibility(View.VISIBLE);
+                });
+            });
+        };
+        btnChooseLines.setOnClickListener(v -> loadStationLines.accept(
+                etStationNumber.getText().toString().trim()));
 
         List<StopSearch.Stop> suggestions = new ArrayList<>();
         // Direction of the typed line at each suggested stop, filled
@@ -1179,6 +1314,9 @@ public class MainActivity extends AppCompatActivity {
             lvSuggestions.setVisibility(View.GONE);
             tvStatus.setText(localizedName(stop.name, null) + (stop.city == null || stop.city.isEmpty() ? "" : " · " + localizedName(stop.city, null))); SignAdapter.applySignFonts(tvStatus);
             tvStatus.setVisibility(View.VISIBLE);
+            // Show every line at this station for picking; the
+            // line field above still accepts manual typing.
+            loadStationLines.accept(stop.code);
         };
         ArrayAdapter<StopSearch.Stop> suggestionsAdapter =
                 new ArrayAdapter<StopSearch.Stop>(this,
@@ -1267,6 +1405,8 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 String query = editable.toString().trim();
+                linesGeneration[0]++;
+                lvLineOptions.setVisibility(View.GONE);
                 int generation = ++searchGeneration[0];
                 if (pendingSearch[0] != null) {
                     handler.removeCallbacks(pendingSearch[0]);

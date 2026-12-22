@@ -80,4 +80,9 @@
     <string name="choose_this_station">בחר תחנה זו</string>
     <string name="zoom_in">הגדלה</string>
     <string name="zoom_out">הקטנה</string>
+    <string name="choose_lines_at_station">בחירת קווים מהתחנה</string>
+    <string name="loading_lines">בודק אילו קווים עוצרים כאן…</string>
+    <string name="no_lines_found_manual">לא נמצאו קווים לתחנה הזאת — אפשר להקליד קווים ידנית</string>
+    <string name="lines_load_failed_manual">לא הצלחתי לטעון את הקווים — אפשר להקליד אותם ידנית</string>
+    <string name="choose_lines_hint">הקש על קווים כדי לבחור אותם</string>
 </resources>

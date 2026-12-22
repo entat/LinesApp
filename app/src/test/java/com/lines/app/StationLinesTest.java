@@ -1,0 +1,66 @@
+package com.lines.app;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+import java.util.List;
+
+public class StationLinesTest {
+
+    @Test
+    public void plannedLinesAreDedupedSortedWithDestination()
+            throws Exception {
+        String json = "["
+                + "{\"gtfs_route__route_short_name\":\"80\","
+                + "\"gtfs_route__route_long_name\":\"א/רחוב-עיר<->ב/רחוב-עיר-1\","
+                + "\"gtfs_route__route_direction\":\"1\","
+                + "\"gtfs_route__agency_name\":\"אגד\"},"
+                + "{\"gtfs_route__route_short_name\":\"39א\","
+                + "\"gtfs_route__route_long_name\":\"ג/רחוב-עיר<->ד/רחוב-עיר-1א\","
+                + "\"gtfs_route__route_direction\":\"1\","
+                + "\"gtfs_route__agency_name\":\"אגד\"},"
+                + "{\"gtfs_route__route_short_name\":\"39\","
+                + "\"gtfs_route__route_long_name\":\"ג/רחוב-עיר<->ד/רחוב-עיר-1\","
+                + "\"gtfs_route__route_direction\":\"1\","
+                + "\"gtfs_route__agency_name\":\"אגד\"},"
+                + "{\"gtfs_route__route_short_name\":\"39\","
+                + "\"gtfs_route__route_long_name\":\"ג/רחוב-עיר<->ד/רחוב-עיר-1\","
+                + "\"gtfs_route__route_direction\":\"1\","
+                + "\"gtfs_route__agency_name\":\"אגד\"}]";
+        List<StationLines.Option> options =
+                StationLines.parsePlanned(json);
+        assertEquals(3, options.size());
+        assertEquals("39", options.get(0).line);
+        assertEquals("39א", options.get(1).line);
+        assertEquals("80", options.get(2).line);
+        assertEquals("ד", options.get(0).destination);
+        assertEquals("אגד", options.get(0).operator);
+    }
+
+    @Test
+    public void liveLinesCoverLinesMissingFromTimetable()
+            throws Exception {
+        String json = "{\"incoming_routes\":["
+                + "{\"route\":{\"short_name\":\"402\","
+                + "\"to_stop_name\":\"יעד/הורדה\","
+                + "\"agency\":{\"name\":\"אגד\"}}},"
+                + "{\"route\":{\"short_name\":\"402\","
+                + "\"to_stop_name\":\"יעד/הורדה\","
+                + "\"agency\":{\"name\":\"אגד\"}}}]}";
+        List<StationLines.Option> options = StationLines.parseLive(json);
+        assertEquals(1, options.size());
+        assertEquals("402", options.get(0).line);
+        assertEquals("יעד", options.get(0).destination);
+    }
+
+    @Test
+    public void mergeKeepsBothDirectionsOfSameLine() {
+        List<StationLines.Option> merged = StationLines.merge(
+                java.util.Collections.singletonList(
+                        new StationLines.Option("39", "צפון", "אגד")),
+                java.util.Collections.singletonList(
+                        new StationLines.Option("39", "דרום", "אגד")));
+        assertEquals(2, merged.size());
+    }
+}

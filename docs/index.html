@@ -91,7 +91,7 @@ body[data-theme=dark] .dlg input,body[data-theme=dark] .sugg{background:#d9dde6;
 body[data-theme=dark] footer{color:#d9dde6}
 footer{color:#fff;text-align:center;font-size:18px;opacity:.85;margin-top:18px}
 body[data-theme=dot] footer{color:var(--ink)}
-#openMapBtn{width:100%;margin-top:10px;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;background:transparent;color:var(--ink);cursor:pointer}
+#openMapBtn,#chooseLinesBtn{width:100%;margin-top:10px;font-family:inherit;font-size:24px;font-weight:700;padding:8px;border:3px solid #000;background:transparent;color:var(--ink);cursor:pointer}
 #fullMapDlg{width:100dvw;height:100dvh;max-width:none;max-height:none;margin:0;border:none;padding:0;background:var(--bg);color:var(--ink);font-family:var(--font)}
 #fullMapDlg::backdrop{background:rgba(0,0,0,.55)}
 .fm{display:flex;flex-direction:column;height:100%}
@@ -107,7 +107,12 @@ body[data-theme=dot] footer{color:var(--ink)}
 #fmCard .nm{font-size:30px;font-weight:700;line-height:1.1}
 #fmCard .sb{font-size:20px;opacity:.85}
 #fmCard .btnrow{margin-top:10px}
-body[data-theme=dot] #openMapBtn,body[data-theme=dot] .fmbar,body[data-theme=dot] .fmbar button,body[data-theme=dot] #fmHint,body[data-theme=dot] .fmzoom button,body[data-theme=dot] #fmCard{border-color:var(--accent)}
+body[data-theme=dot] #openMapBtn,body[data-theme=dot] #chooseLinesBtn,body[data-theme=dot] .fmbar,body[data-theme=dot] .fmbar button,body[data-theme=dot] #fmHint,body[data-theme=dot] .fmzoom button,body[data-theme=dot] #fmCard{border-color:var(--accent)}
+#lineOpts{border:3px solid #000;background:#fff;color:#111;max-height:260px;overflow:auto;display:none;margin-top:8px}
+#lineOpts .lo{padding:8px 10px;font-size:24px;font-weight:700;border-bottom:1px solid #999;cursor:pointer}
+#lineOpts .lo .sub2{font-size:17px;font-weight:400;opacity:.75}
+#lineStatus{font-size:19px;margin-top:8px;display:none}
+body[data-theme=dark] #lineOpts{background:#d9dde6;color:#1a1a1a}
 </style>
 </head>
 <body data-theme="yellow">
@@ -141,6 +146,9 @@ body[data-theme=dot] #openMapBtn,body[data-theme=dot] .fmbar,body[data-theme=dot
   <input id="stopInput" autocomplete="off">
   <div class="sugg" id="sugg"></div>
   <button type="button" id="openMapBtn"></button>
+  <button type="button" id="chooseLinesBtn"></button>
+  <div id="lineStatus" role="status"></div>
+  <div id="lineOpts"></div>
   <div class="btnrow">
     <button id="doAdd"></button>
     <button class="ghost" id="cancelAdd"></button>
@@ -167,7 +175,7 @@ const STR={
   inMin:m=>'בעוד '+m+' דקות',now:'עכשיו',noTrips:'אין נסיעות קרובות',loading:'טוען…',
   err:'מקור הנתונים לא זמין · הקש על השלט לנסות שוב',updated:'עודכן עכשיו',
   lastGone:'האחרון כבר יצא',tomorrow:'מחר',searching:'מחפש תחנות…',towards:'לכיוון',map:'מפה',mapHint:'גרור להזזה, צבוט או גלגל להגדלה, לחץ על הסיכה לבחירת התחנה',stopNo:'מס׳ ',
-  chooseMap:'בחירת תחנה מהמפה',mapTitle:'בחירת תחנה מהמפה',selectStop:'בחר תחנה זו',
+  chooseMap:'בחירת תחנה מהמפה',chooseLines:'בחירת קווים מהתחנה',loadingLines:'בודק אילו קווים עוצרים כאן…',noLines:'לא נמצאו קווים לתחנה הזאת — אפשר להקליד קווים ידנית',linesErr:'לא הצלחתי לטעון את הקווים — אפשר להקליד אותם ידנית',pickLines:'הקש על קווים כדי לבחור אותם',mapTitle:'בחירת תחנה מהמפה',selectStop:'בחר תחנה זו',
   mapLoading:'טוען תחנות…',mapErr:'לא הצלחתי לטעון תחנות · סגור ונסה שוב',
   zoomHint:'הגדל את המפה כדי לראות תחנות בודדות',inArea:n=>n+' תחנות באזור הנראה',
   noStopsHere:'אין תחנות באזור הנראה · הזז או הגדל',
@@ -179,7 +187,7 @@ const STR={
   inMin:m=>'in '+m+' min',now:'now',noTrips:'No upcoming trips',loading:'Loading…',
   err:'Data source unavailable · tap sign to retry',updated:'Updated now',
   lastGone:'Last one already left',tomorrow:'tomorrow',searching:'Searching stops…',towards:'Towards',map:'Map',mapHint:'Drag to move, pinch or scroll to zoom, tap the pin to choose this stop',stopNo:'No. ',
-  chooseMap:'Choose a stop from the map',mapTitle:'Choose a stop from the map',selectStop:'Select this stop',
+  chooseMap:'Choose a stop from the map',chooseLines:'Choose lines at this station',loadingLines:'Checking which lines stop here…',noLines:'No lines found for this station — you can type lines manually',linesErr:'Could not load the lines — you can type them manually',pickLines:'Tap lines to choose them',mapTitle:'Choose a stop from the map',selectStop:'Select this stop',
   mapLoading:'Loading stops…',mapErr:'Could not load stops · close and try again',
   zoomHint:'Zoom in to see individual stops',inArea:n=>n+' stops in view',
   noStopsHere:'No stops in view · move or zoom in',
@@ -357,7 +365,7 @@ function render(noFetch){
   document.documentElement.dir=lang==='he'?'rtl':'ltr';
   document.body.dataset.theme=theme;
   $('#addbtn').textContent=t().add;$('#foot').textContent=t().foot;
-  $('#openMapBtn').textContent=t().chooseMap;
+  $('#openMapBtn').textContent=t().chooseMap;$('#chooseLinesBtn').textContent=t().chooseLines;
   $('#setTitle').textContent=t().settings;$('#themeTitle').textContent=t().themes;
   $('#langTitle').textContent=t().lang;$('#closeSettings').textContent=t().close;
   document.querySelector('#panel [data-theme=yellow]').textContent=t().tYellow;
@@ -409,6 +417,72 @@ document.querySelectorAll('#panel .opt').forEach(b=>b.onclick=()=>{
   if(b.dataset.theme)theme=b.dataset.theme;
   if(b.dataset.lang)lang=b.dataset.lang;
   render(true);tick()});
+
+/* Lines at the chosen station: planned timetable for the coming
+   week merged with the second live source (which covers lines
+   the timetable is missing entirely). Tapping a line mirrors it
+   into the lines field, so manual typing still works the same. */
+let lineOptsGen=0;
+function hideLineOpts(){lineOptsGen++;$('#lineOpts').style.display='none';
+  $('#lineStatus').style.display='none'}
+async function stationLines(code){
+  const plannedP=(async()=>{
+    const u=STRIDE+'/gtfs_ride_stops/list?gtfs_stop__code='+encodeURIComponent(code)
+      +'&arrival_time_from='+encodeURIComponent(new Date().toISOString())
+      +'&arrival_time_to='+encodeURIComponent(new Date(Date.now()+7*86400e3).toISOString())
+      +'&limit=5000&order_by='+encodeURIComponent('arrival_time asc');
+    const rows=await fetchJson(u);
+    return rows.filter(r=>r.gtfs_route__route_short_name).map(r=>({
+      line:String(r.gtfs_route__route_short_name).trim(),
+      dest:destFromLong(r.gtfs_route__route_long_name,r.gtfs_route__route_direction),
+      oper:r.gtfs_route__agency_name||''}))})();
+  const liveP=(async()=>{
+    const j=await fetchJson('https://api.ginzburg.io/il_transport/siri/get_routes_for_stop/'
+      +encodeURIComponent(code),{headers:{Accept:'application/json'}});
+    return (j.incoming_routes||[]).map(v=>{const route=v.route||{};
+      return{line:String(route.short_name||'').trim(),
+        dest:cleanDest(route.to_stop_name||''),
+        oper:(route.agency&&route.agency.name)||''}}).filter(o=>o.line)})();
+  const settled=await Promise.allSettled([plannedP,liveP]);
+  if(settled.every(r=>r.status==='rejected'))throw new Error('lines');
+  const byKey=new Map();
+  for(const r of settled)if(r.status==='fulfilled')
+    for(const o of r.value){const k=o.line.toLowerCase()+'|'+o.dest;
+      if(!byKey.has(k))byKey.set(k,o)}
+  const num=l=>{const m=l.match(/^\d+/);return m?+m[0]:1e9};
+  return [...byKey.values()].sort((a,b)=>num(a.line)-num(b.line)
+    ||a.line.localeCompare(b.line)||a.dest.localeCompare(b.dest));
+}
+async function loadLineOpts(code){
+  if(!code||!/^\d+$/.test(String(code)))return;
+  const gen=++lineOptsGen,box=$('#lineOpts'),status=$('#lineStatus');
+  const picked=new Set($('#linesInput').value.split(',')
+    .map(x=>x.trim().replace(/\s+/g,'')).filter(Boolean));
+  status.style.display='block';status.textContent=t().loadingLines;
+  box.style.display='none';
+  let opts=null;
+  try{opts=await stationLines(String(code))}catch(e){}
+  if(gen!==lineOptsGen)return;
+  if(!opts){status.textContent=t().linesErr;return}
+  if(!opts.length){status.textContent=t().noLines;return}
+  status.textContent=t().pickLines;
+  const draw=()=>{box.innerHTML=opts.map(o=>{
+    const sub=[o.dest?t().towards+' '+o.dest:'',o.oper].filter(Boolean).join(' · ');
+    return '<div class="lo" data-line="'+esc(o.line)+'">'
+      +(picked.has(o.line)?'✓ ':'☐ ')+esc(o.line)
+      +(sub?'<div class="sub2">'+esc(sub)+'</div>':'')+'</div>'}).join('');
+    box.querySelectorAll('.lo').forEach(el=>el.onclick=()=>{
+      const line=el.dataset.line;
+      if(picked.has(line))picked.delete(line);else picked.add(line);
+      $('#linesInput').value=[...picked].join(', ');draw()})};
+  draw();box.style.display='block';
+}
+$('#chooseLinesBtn').onclick=()=>{
+  const raw=$('#stopInput').value.trim();
+  const code=chosenStop?chosenStop.code:(raw.match(/^\d+$/)||[])[0];
+  if(code)loadLineOpts(code);
+  else{$('#lineStatus').style.display='block';
+    $('#lineStatus').textContent=t().noLines}};
 /* add sign + stop search */
 let stopsCache=null,chosenStop=null,stopsLoading=null;
 async function fetchStops(){
@@ -446,7 +520,7 @@ $('#addbtn').onclick=()=>{
   $('#stopLabel').textContent=t().stop;$('#doAdd').textContent=t().doAdd;
   $('#cancelAdd').textContent=t().cancel;
   $('#linesInput').value='';$('#stopInput').value='';chosenStop=null;
-  $('#sugg').style.display='none';$('#addDlg').showModal();
+  $('#sugg').style.display='none';hideLineOpts();$('#addDlg').showModal();
 };
 $('#cancelAdd').onclick=()=>$('#addDlg').close();
 let searchTimer,searchGen=0;const dirCache=new Map();
@@ -684,7 +758,7 @@ $('#fmSelect').onclick=()=>{
   chosenStop={code:fm.sel.code,name:fm.sel.name};
   $('#stopInput').value=fm.sel.name+' · '+fm.sel.code;
   $('#sugg').style.display='none';
-  $('#fullMapDlg').close();
+  $('#fullMapDlg').close();loadLineOpts(fm.sel.code);
   if(!$('#linesInput').value.trim())$('#linesInput').focus();
   else $('#doAdd').focus();
 };
@@ -758,7 +832,7 @@ window.addEventListener('resize',()=>{if(fm.open)fmSchedule()});
 })();
 
 $('#stopInput').addEventListener('input',e=>{
-  chosenStop=null;clearTimeout(searchTimer);
+  chosenStop=null;clearTimeout(searchTimer);hideLineOpts();
   const q=e.target.value.trim(),box=$('#sugg'),gen=++searchGen;
   if(q.length<2||/^\d+$/.test(q)){box.style.display='none';return}
   box.style.display='block';box.innerHTML='<div class="thinking" role="status"><span><span class="sq"></span> <span class="sq"></span> <span class="sq"></span></span>'+t().searching+'</div>';
@@ -786,12 +860,12 @@ $('#stopInput').addEventListener('input',e=>{
         row.appendChild(makeStopMap(stop,()=>{
           chosenStop={code:stop.code,name:stop.name};
           $('#stopInput').value=stop.name+' · '+stop.code;
-          box.style.display='none'}))});
+          box.style.display='none';loadLineOpts(stop.code)}))});
       box.querySelectorAll('div[data-code]').forEach(d=>d.onclick=e=>{
         if(e.target.closest('button,.mapwrap'))return;
         chosenStop={code:d.dataset.code,name:d.dataset.name};
         $('#stopInput').value=d.dataset.name+' · '+d.dataset.code;
-        box.style.display='none'});
+        box.style.display='none';loadLineOpts(d.dataset.code)});
       if(typedLine)hits.forEach(async s=>{
         const key=s.code+'|'+typedLine;
         if(dirCache.has(key))return; // already shown above, instantly

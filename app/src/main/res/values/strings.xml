@@ -80,4 +80,9 @@
     <string name="choose_this_station">Choose this station</string>
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
+    <string name="choose_lines_at_station">Choose lines at this station</string>
+    <string name="loading_lines">Checking which lines stop here…</string>
+    <string name="no_lines_found_manual">No lines found for this station — you can type lines manually</string>
+    <string name="lines_load_failed_manual">Could not load the lines — you can type them manually</string>
+    <string name="choose_lines_hint">Tap lines to choose them</string>
 </resources>

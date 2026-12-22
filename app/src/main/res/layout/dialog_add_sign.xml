@@ -52,6 +52,16 @@
         android:textColor="?attr/signCardText"
         android:layout_marginTop="8dp"/>
 
+    <Button
+        android:id="@+id/btnChooseLines"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/choose_lines_at_station"
+        android:textSize="22sp"
+        android:backgroundTint="?attr/signCardThird"
+        android:textColor="?attr/signCardText"
+        android:layout_marginTop="8dp"/>
+
     <TextView
         android:id="@+id/tvStopSearchStatus"
         android:layout_width="match_parent"
@@ -66,6 +76,15 @@
         android:layout_height="240dp"
         android:divider="?attr/signCardText"
         android:dividerHeight="1dp"
+        android:visibility="gone"/>
+
+    <ListView
+        android:id="@+id/lvLineOptions"
+        android:layout_width="match_parent"
+        android:layout_height="260dp"
+        android:divider="?attr/signCardText"
+        android:dividerHeight="1dp"
+        android:choiceMode="multipleChoice"
         android:visibility="gone"/>
 
     <Button

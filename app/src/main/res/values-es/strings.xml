@@ -80,4 +80,9 @@
     <string name="choose_this_station">Elegir esta parada</string>
     <string name="zoom_in">Acercar</string>
     <string name="zoom_out">Alejar</string>
+    <string name="choose_lines_at_station">Elegir líneas en esta estación</string>
+    <string name="loading_lines">Comprobando qué líneas paran aquí…</string>
+    <string name="no_lines_found_manual">No se encontraron líneas para esta estación: puedes escribirlas a mano</string>
+    <string name="lines_load_failed_manual">No pude cargar las líneas: puedes escribirlas a mano</string>
+    <string name="choose_lines_hint">Toca las líneas para elegirlas</string>
 </resources>
