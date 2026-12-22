@@ -804,18 +804,32 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         sign.lastBusExpanded = true;
-        String cached = lastBusCache.get(lastBusKey(sign));
+        // Only a fresh cached answer is shown. An old one can
+        // hide the real after-midnight last bus, because the
+        // timetable horizon fills in during the evening; stale
+        // values (including unstamped ones from older versions)
+        // are dropped, not displayed.
+        String cached = LastBus.unwrapCache(
+                lastBusCache.get(lastBusKey(sign)),
+                System.currentTimeMillis());
         if (cached == null) {
-            cached = safeString(getSharedPreferences(
+            String saved = safeString(getSharedPreferences(
                     PREFS_NAME, MODE_PRIVATE),
                     "LastBus|" + lastBusKey(sign), null);
+            cached = LastBus.unwrapCache(saved,
+                    System.currentTimeMillis());
             if (cached != null) {
-                lastBusCache.put(lastBusKey(sign), cached);
+                lastBusCache.put(lastBusKey(sign), saved);
             }
         }
         if (cached != null) {
             sign.lastBusText = cached;
             adapter.notifyItemChanged(position);
+            // Show the cached answer at once, but always refetch:
+            // the timetable horizon fills in during the evening,
+            // and a result cached earlier can miss the real
+            // after-midnight last bus (00:04 shown, 01:14 real).
+            loadLastBus(sign, true);
             return;
         }
         sign.lastBusText = getString(R.string.last_bus_loading);
@@ -846,15 +860,18 @@ public class MainActivity extends AppCompatActivity {
      */
     private void preloadLastBus(SignData sign) {
         String key = lastBusKey(sign);
-        if (lastBusCache.containsKey(key)) {
+        long now = System.currentTimeMillis();
+        if (LastBus.unwrapCache(lastBusCache.get(key), now) != null) {
             return;
         }
         String saved = safeString(getSharedPreferences(
                 PREFS_NAME, MODE_PRIVATE), "LastBus|" + key, null);
-        if (saved != null) {
+        if (LastBus.unwrapCache(saved, now) != null) {
             lastBusCache.put(key, saved);
             return;
         }
+        // Stale or missing: recompute in the background instead
+        // of trusting an answer from hours ago.
         loadLastBus(sign, false);
     }
 
@@ -873,10 +890,21 @@ public class MainActivity extends AppCompatActivity {
             String message;
             boolean ok = false;
             try {
-                OpenBusProvider provider = new OpenBusProvider();
-                // Every line at once, not one after the other.
+                // Each line on its own, from both sources: one
+                // line failing, or one source missing a line
+                // entirely, must not erase the other lines or
+                // the other source. That coupling was the
+                // general fault behind "no last bus" on signs
+                // whose arrivals were on screen: a shared
+                // provider whose truncated flag raced between
+                // lines, one exception aborting every line, and
+                // the live merge stopping at the first failure.
                 java.util.Map<String, List<Arrival>> byLine =
                         new java.util.concurrent.ConcurrentHashMap<>();
+                java.util.Set<String> complete =
+                        java.util.Collections.newSetFromMap(
+                                new java.util.concurrent
+                                        .ConcurrentHashMap<>());
                 ExecutorService linePool =
                         Executors.newFixedThreadPool(
                                 Math.max(1, sign.lines().size()));
@@ -884,32 +912,69 @@ public class MainActivity extends AppCompatActivity {
                     List<Future<?>> pending = new ArrayList<>();
                     for (String line : sign.lines()) {
                         pending.add(linePool.submit(() -> {
-                            byLine.put(line,
-                                    provider.fetchTodayAndTomorrow(
-                                            sign.stopCode, line));
+                            List<Arrival> all = new ArrayList<>();
+                            boolean plannedOk = false;
+                            boolean truncated = true;
+                            try {
+                                OpenBusProvider provider =
+                                        new OpenBusProvider();
+                                all.addAll(provider
+                                        .fetchTodayAndTomorrow(
+                                                sign.stopCode, line));
+                                plannedOk = true;
+                                truncated = provider.lastFetchTruncated;
+                            } catch (Exception ignored) {
+                                // The live source below may still
+                                // know this line.
+                            }
+                            try {
+                                // Uncapped: the latest departure
+                                // is the point, and a twelve-row
+                                // cap hid it on busy lines.
+                                all.addAll(new SecondLiveProvider()
+                                        .fetchAllArrivals(
+                                                sign.stopCode, line));
+                            } catch (Exception ignored) {
+                                // The timetable result stands.
+                            }
+                            byLine.put(line, all);
+                            if (plannedOk && !truncated) {
+                                complete.add(line);
+                            }
                             return null;
                         }));
                     }
                     for (Future<?> future : pending) {
-                        future.get();
+                        try {
+                            future.get();
+                        } catch (Exception ignored) {
+                            // Per-line failures are already
+                            // isolated inside each task.
+                        }
                     }
                 } finally {
                     linePool.shutdownNow();
                 }
                 StringBuilder sb = new StringBuilder();
                 for (String line : sign.lines()) {
-                    List<Arrival> all = byLine.get(line);
+                    List<Arrival> all = byLine.getOrDefault(line,
+                            new ArrayList<>());
                     String chosen = sign.chosenDirection(line);
                     if (chosen != null) {
                         List<Arrival> filtered = new ArrayList<>();
                         for (Arrival arrival : all) {
-                            if (arrival.destination == null
-                                    || SignData.sameDirection(chosen,
+                            if (arrival.destination != null
+                                    && SignData.sameDirection(chosen,
                                             arrival.destination)) {
                                 filtered.add(arrival);
                             }
                         }
-                        all = filtered;
+                        // A direction with no named arrivals
+                        // keeps the unfiltered list rather than
+                        // claiming there is no bus at all.
+                        if (!filtered.isEmpty()) {
+                            all = filtered;
+                        }
                     }
                     LastBus last = LastBus.pick(all,
                             System.currentTimeMillis(), OpenBusProvider.ISRAEL);
@@ -919,17 +984,20 @@ public class MainActivity extends AppCompatActivity {
                     sb.append(lastBusText(line, last));
                 }
                 message = sb.toString();
-                ok = true;
+                // Cached only when every line's timetable was
+                // complete, and even then only for the cache
+                // lifetime in LastBus, never the whole day.
+                ok = complete.size() == sign.lines().size();
             } catch (Exception e) {
                 message = getString(R.string.last_bus_error);
             }
             lastBusLoading.remove(key);
             if (ok) {
-                lastBusCache.put(key, message);
-                // Keep for the rest of this service day (the key
-                // carries the date, so it expires on its own).
+                String stamped = LastBus.wrapCache(message,
+                        System.currentTimeMillis());
+                lastBusCache.put(key, stamped);
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-                        .putString("LastBus|" + key, message).apply();
+                        .putString("LastBus|" + key, stamped).apply();
             }
             if (showWhenReady || sign.lastBusExpanded) {
                 String result = message;
@@ -1179,6 +1247,11 @@ public class MainActivity extends AppCompatActivity {
         // mirrored into the line field, so manual typing and
         // picking stay the same sign either way.
         List<StationLines.Option> lineOptions = new ArrayList<>();
+        // Which station lineOptions belong to. The confirmation
+        // summary must never show directions loaded for a
+        // previous station, and typing a station by hand used
+        // to leave the old options in place.
+        String[] lineOptionsStation = {null};
         java.util.Set<String> pickedLines = new java.util.LinkedHashSet<>(
                 SignData.parseLinesInput(etLineNumber.getText().toString()));
         int[] linesGeneration = {0};
@@ -1355,6 +1428,7 @@ public class MainActivity extends AppCompatActivity {
                     }
                     lineOptions.clear();
                     lineOptions.addAll(result);
+                    lineOptionsStation[0] = station;
                     lineOptionsAdapter.notifyDataSetChanged();
                     lvLineOptions.setVisibility(View.VISIBLE);
                     tvStatus.setText(R.string.choose_lines_hint);
@@ -1365,6 +1439,26 @@ public class MainActivity extends AppCompatActivity {
         };
         btnChooseLines.setOnClickListener(v -> loadStationLines.accept(
                 etStationNumber.getText().toString().trim()));
+        etLineNumber.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start,
+                                          int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start,
+                                      int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable editable) {
+                // Ticks mirror the field, typed or picked alike.
+                pickedLines.clear();
+                pickedLines.addAll(SignData.parseLinesInput(
+                        editable.toString()));
+                lineOptionsAdapter.notifyDataSetChanged();
+            }
+        });
 
         List<StopSearch.Stop> suggestions = new ArrayList<>();
         // Direction of the typed line at each suggested stop, filled
@@ -1473,6 +1567,8 @@ public class MainActivity extends AppCompatActivity {
                 }
                 String query = editable.toString().trim();
                 linesGeneration[0]++;
+                lineOptions.clear();
+                lineOptionsStation[0] = null;
                 lvLineOptions.setVisibility(View.GONE);
                 int generation = ++searchGeneration[0];
                 if (pendingSearch[0] != null) {
@@ -1512,7 +1608,37 @@ public class MainActivity extends AppCompatActivity {
             // Show what was picked, line by line with its direction
             // at this station, before anything is added. Confirm
             // adds, change returns to this form as it stands, and
-            // cancel-everything closes both dialogs.
+            // cancel-everything closes both dialogs. When the
+            // options on hand are not this station's (typed by
+            // hand, or the picker never loaded), load them first
+            // so the summary shows real directions instead of
+            // "unknown" or a previous station's.
+            if (!station.equals(lineOptionsStation[0])) {
+                tvStatus.setText(R.string.loading_lines);
+                SignAdapter.applySignFonts(tvStatus);
+                tvStatus.setVisibility(View.VISIBLE);
+                executor.execute(() -> {
+                    List<StationLines.Option> found = null;
+                    try {
+                        found = StationLines.fetch(station);
+                    } catch (Exception ignored) {
+                        // Summary still shows, direction unknown.
+                    }
+                    List<StationLines.Option> result = found;
+                    runOnUiThread(() -> {
+                        // Mark the attempt either way, so a failed
+                        // load shows the summary once with unknown
+                        // directions instead of retrying forever.
+                        lineOptions.clear();
+                        if (result != null) {
+                            lineOptions.addAll(result);
+                        }
+                        lineOptionsStation[0] = station;
+                        btnDialogAdd.performClick();
+                    });
+                });
+                return;
+            }
             showConfirmLines(lines, station, lineOptions,
                     () -> {
                         // Non-blocking: close at once and let the
@@ -1531,7 +1657,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Sign frame around the form, like every other dialog.
-        dialogHolder[0] = SignDialog.wrap(this, dialogView);
+        dialogHolder[0] = SignDialog.wrapTall(this, dialogView);
     }
 
     /**
@@ -1600,6 +1726,10 @@ public class MainActivity extends AppCompatActivity {
             list.addView(row);
         }
         scroll.addView(list);
+        // The list scrolls in the middle; the buttons below stay
+        // fixed and visible however many lines were picked.
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         layout.addView(scroll);
         android.app.Dialog[] holder = new android.app.Dialog[1];
         Button confirm = new Button(this);
@@ -1645,21 +1775,14 @@ public class MainActivity extends AppCompatActivity {
         });
         buttons.addView(cancelAll);
         layout.addView(buttons);
-        holder[0] = SignDialog.wrap(this, layout);
+        holder[0] = SignDialog.wrapTall(this, layout);
     }
 
     /** "Towards X" (both directions when both stop here). */
     private String confirmDirectionText(
             String line, List<StationLines.Option> options) {
-        List<String> destinations = new ArrayList<>();
-        for (StationLines.Option option : options) {
-            if (option.line.equals(line)
-                    && option.destination != null
-                    && !option.destination.isEmpty()
-                    && !destinations.contains(option.destination)) {
-                destinations.add(option.destination);
-            }
-        }
+        List<String> destinations =
+                StationLines.destinationsFor(line, options);
         if (destinations.isEmpty()) {
             return getString(R.string.direction_unknown);
         }

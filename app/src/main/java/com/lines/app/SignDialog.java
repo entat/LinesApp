@@ -256,4 +256,31 @@ final class SignDialog {
         dialog.show();
         return dialog;
     }
+
+    /**
+     * Tall sign sheet for the add-sign flow: a fixed height, so the
+     * content's own layout decides what scrolls in the middle and
+     * what stays fixed at the bottom. The window resizes for the
+     * keyboard instead of covering the bottom bar.
+     */
+    static Dialog wrapTall(Context context, View content) {
+        LinearLayout root = frame(context);
+        root.addView(content, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        Dialog dialog = dialog(context, root);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            int width = (int) (context.getResources()
+                    .getDisplayMetrics().widthPixels * 0.94f);
+            int height = (int) (context.getResources()
+                    .getDisplayMetrics().heightPixels * 0.92f);
+            window.setLayout(width, height);
+            window.setSoftInputMode(
+                    android.view.WindowManager.LayoutParams
+                            .SOFT_INPUT_ADJUST_RESIZE);
+        }
+        dialog.show();
+        return dialog;
+    }
 }

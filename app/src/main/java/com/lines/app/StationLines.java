@@ -120,7 +120,7 @@ public class StationLines {
             List<Future<List<Option>>> futures = new ArrayList<>();
             for (ZonedDateTime start : starts) {
                 futures.add(pool.submit(() -> {
-                    String url = OpenBusProvider.BASE_URL
+                    String base = OpenBusProvider.BASE_URL
                             + "/gtfs_ride_stops/list"
                             + "?gtfs_stop__code="
                             + encode(stopCode.trim())
@@ -129,10 +129,21 @@ public class StationLines {
                             + "&arrival_time_to=" + encode(start
                                     .plusDays(1).toOffsetDateTime()
                                     .toString())
-                            + "&limit=10000&order_by="
-                            + encode("arrival_time asc");
-                    return parsePlanned(
-                            HttpJsonClient.get(url, 30_000));
+                            + "&limit=10000&order_by=";
+                    String json = HttpJsonClient.get(
+                            base + encode("arrival_time asc"), 30_000);
+                    List<Option> options = parsePlanned(json);
+                    // A busy station can pass ten thousand ride
+                    // stops in a day; ascending order then crowds
+                    // out the evening lines and directions. When
+                    // the cap was hit, take the same day from the
+                    // other end too and merge.
+                    if (rowCount(json) >= 10000) {
+                        options = merge(options, parsePlanned(
+                                HttpJsonClient.get(base + encode(
+                                        "arrival_time desc"), 30_000)));
+                    }
+                    return options;
                 }));
             }
             List<Option> all = new ArrayList<>();
@@ -153,6 +164,15 @@ public class StationLines {
             return merge(all, null);
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    /** Rows in a gtfs_ride_stops response, or 0 when unreadable. */
+    static int rowCount(String json) {
+        try {
+            return JsonParser.parseString(json).getAsJsonArray().size();
+        } catch (RuntimeException e) {
+            return 0;
         }
     }
 
@@ -180,7 +200,7 @@ public class StationLines {
                     "gtfs_route__route_long_name"));
             String direction = asString(row.get(
                     "gtfs_route__route_direction"));
-            options.add(new Option(line.trim(),
+            options.add(new Option(normalizeLine(line),
                     OpenBusProvider.destinationFromLongName(
                             longName, direction),
                     asString(row.get("gtfs_route__agency_name")),
@@ -217,7 +237,7 @@ public class StationLines {
                     continue;
                 }
                 JsonObject agency = asObject(route.get("agency"));
-                options.add(new Option(line.trim(),
+                options.add(new Option(normalizeLine(line),
                         cleanTerminal(asString(route.get("to_stop_name"))),
                         agency == null ? null
                                 : asString(agency.get("name")),
@@ -240,9 +260,8 @@ public class StationLines {
                 continue;
             }
             for (Option option : list) {
-                String key = option.line.toLowerCase()
-                        + "|" + (option.destination == null
-                        ? "" : option.destination.trim());
+                String key = normalizeLine(option.line).toLowerCase()
+                        + "|" + normalizeDestination(option.destination);
                 Option existing = byKey.get(key);
                 if (existing == null) {
                     byKey.put(key, option);
@@ -285,6 +304,51 @@ public class StationLines {
         }
         name = name.trim();
         return name.isEmpty() || name.equals("-") ? null : name;
+    }
+
+    /** "39 א" and " 39א " are the same line. Visible for tests. */
+    static String normalizeLine(String line) {
+        return line == null ? "" : line.replaceAll("\\s+", "");
+    }
+
+    /**
+     * Destination names differ in dress between sources for the
+     * same terminal ("יעד", "יעד/הורדה", "יעד-1"): compare the
+     * terminal itself, or one direction splits into two rows and
+     * the confirmation summary misses or doubles it.
+     */
+    static String normalizeDestination(String destination) {
+        if (destination == null) {
+            return "";
+        }
+        String name = destination.split("/")[0].trim()
+                .replaceAll("\\s+", " ")
+                .replaceFirst("-\\d+$", "").trim();
+        return name.equals("-") ? "" : name;
+    }
+
+    /**
+     * Every direction this line runs at the station, from the
+     * picker options, deduplicated across sources. This is what
+     * the confirmation summary shows per picked line.
+     */
+    static List<String> destinationsFor(String line,
+                                        List<Option> options) {
+        List<String> destinations = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        if (options != null) {
+            for (Option option : options) {
+                if (!normalizeLine(option.line)
+                        .equalsIgnoreCase(normalizeLine(line))) {
+                    continue;
+                }
+                String name = normalizeDestination(option.destination);
+                if (!name.isEmpty() && seen.add(name)) {
+                    destinations.add(name);
+                }
+            }
+        }
+        return destinations;
     }
 
     private static int numericPart(String line) {

@@ -34,6 +34,14 @@ public class OpenBusProvider implements ArrivalsProvider {
     static final String BASE_URL = "https://open-bus-stride-api.hasadna.org.il";
     static final ZoneId ISRAEL = ZoneId.of("Asia/Jerusalem");
 
+    /**
+     * Set by fetchTodayAndTomorrow: true when tomorrow's timetable
+     * is not loaded yet, so tonight's after-midnight tail may be
+     * missing or inferred. Such a result must not be cached for
+     * the whole service day; the horizon fills in later.
+     */
+    boolean lastFetchTruncated;
+
     @Override
     public ProviderResult fetch(String stopCode, String lineNumber) throws ProviderException {
         ZonedDateTime now = ZonedDateTime.now(ISRAEL);
@@ -109,17 +117,33 @@ public class OpenBusProvider implements ArrivalsProvider {
         // missing too. Fill the gap from the same weekday last
         // week, whose pattern matches (01:14 for line 39), keeping
         // only departures later than anything actually loaded.
-        if (days.get(1).isEmpty()) {
-            for (int day = 0; day < 2; day++) {
-                ZonedDateTime from = startOfToday.plusDays(day);
-                try {
-                    List<Arrival> weekAgo = fetchServiceDay(stopCode,
-                            lineNumber, from.minusWeeks(1));
-                    days.set(day, mergeWeekAgoFallback(days.get(day),
-                            weekAgo, from));
-                } catch (ProviderException ignored) {
-                    // Keep whatever actually loaded.
+        lastFetchTruncated = horizonTruncated(days);
+        if (lastFetchTruncated) {
+            // Both week-ago days at once; a failure keeps whatever
+            // actually loaded, and the truncated flag stops the
+            // caller caching the result for the whole day.
+            java.util.concurrent.ExecutorService weekPool =
+                    java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                List<java.util.concurrent.Future<List<Arrival>>> pending =
+                        new ArrayList<>();
+                for (int day = 0; day < 2; day++) {
+                    final int d = day;
+                    pending.add(weekPool.submit(() -> fetchServiceDay(
+                            stopCode, lineNumber,
+                            startOfToday.plusDays(d).minusWeeks(1))));
                 }
+                for (int day = 0; day < 2; day++) {
+                    try {
+                        days.set(day, mergeWeekAgoFallback(days.get(day),
+                                pending.get(day).get(),
+                                startOfToday.plusDays(day)));
+                    } catch (Exception ignored) {
+                        // Keep whatever actually loaded.
+                    }
+                }
+            } finally {
+                weekPool.shutdownNow();
             }
         }
         List<Arrival> all = new ArrayList<>();
@@ -127,6 +151,17 @@ public class OpenBusProvider implements ArrivalsProvider {
             all.addAll(dayArrivals);
         }
         return all;
+    }
+
+    /**
+     * True when tomorrow's service day has nothing at all, which
+     * means that date's timetable is not loaded into the source
+     * yet, so tonight's after-midnight tail (filed under that
+     * same date) may be missing too. Visible for tests.
+     */
+    static boolean horizonTruncated(List<List<Arrival>> days) {
+        return days == null || days.size() < 2
+                || days.get(1) == null || days.get(1).isEmpty();
     }
 
     private List<Arrival> fetchServiceDay(String stopCode, String lineNumber,
@@ -138,7 +173,11 @@ public class OpenBusProvider implements ArrivalsProvider {
                 + "&arrival_time_from=" + encode(from.toOffsetDateTime().toString())
                 + "&arrival_time_to=" + encode(from.plusDays(1)
                         .toOffsetDateTime().toString())
-                + "&limit=100&order_by=" + encode("arrival_time desc");
+                // Descending, and far more than the old 100 rows:
+                // on a frequent line the latest 100 departures can
+                // all belong to one direction or alternative, and
+                // the other direction's last bus fell off the end.
+                + "&limit=1000&order_by=" + encode("arrival_time desc");
         String json;
         try {
             json = HttpJsonClient.get(url, 45_000);

@@ -70,7 +70,13 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
                     copy.arrivals.add(arrival);
                 }
             }
-            return copy;
+            if (!copy.arrivals.isEmpty()) {
+                return copy;
+            }
+            // Every cached departure has left: an empty copy is
+            // not an answer, it is a stale cache. Fall through
+            // and ask the source again instead of showing an
+            // empty sign for the rest of the cache window.
         }
         ProviderResult fresh = planned.fetch(stopCode, line);
         // Never cache an empty timetable answer: it can be a
@@ -241,6 +247,16 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
             if (e.invalidStop) {
                 return "Stop " + stopCode + " was not found. Check the number on the stop sign.";
             }
+        }
+        // The second live source knows lines the timetable
+        // source is missing entirely; a line arriving there
+        // stops here whatever the timetable says.
+        try {
+            if (!live2.fetch(stopCode, lineNumber).arrivals.isEmpty()) {
+                return null;
+            }
+        } catch (ProviderException ignored) {
+            // Fall through to the timetable proof.
         }
         String plannedResult = planned.validate(stopCode, lineNumber);
         if (plannedResult == null || !plannedResult.startsWith(NETWORK_ERROR_PREFIX)) {

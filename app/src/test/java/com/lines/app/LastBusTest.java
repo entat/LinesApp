@@ -114,4 +114,59 @@ public class LastBusTest {
         assertNull(last.today);
         assertEquals(at(1, 23, 15), last.tomorrow.etaEpochMillis);
     }
+
+    @Test
+    public void staleCacheIsNeverShown() {
+        // The general fault: an answer computed in the evening
+        // was shown all night, hiding the after-midnight last
+        // bus on every line. Fresh shows, stale and unstamped
+        // (older versions) do not.
+        long now = at(0, 23, 0);
+        String fresh = LastBus.wrapCache("01:14", now - 5 * 60_000L);
+        assertEquals("01:14", LastBus.unwrapCache(fresh, now));
+        String stale = LastBus.wrapCache("00:04",
+                now - LastBus.CACHE_TTL_MS - 1);
+        assertNull(LastBus.unwrapCache(stale, now));
+        assertNull(LastBus.unwrapCache("00:04", now));
+        assertNull(LastBus.unwrapCache(null, now));
+        assertNull(LastBus.unwrapCache(
+                LastBus.wrapCache("x", now + 60_000L), now));
+    }
+
+    @Test
+    public void horizonTruncatedOnlyWhenTomorrowEmpty() {
+        java.util.List<Arrival> tonight =
+                Arrays.asList(arrival(at(0, 23, 24)));
+        java.util.List<Arrival> tomorrow =
+                Arrays.asList(arrival(at(1, 6, 0)));
+        assertTrue(OpenBusProvider.horizonTruncated(
+                Arrays.asList(tonight, Collections.emptyList())));
+        assertFalse(OpenBusProvider.horizonTruncated(
+                Arrays.asList(tonight, tomorrow)));
+        // A line with no service tomorrow at all is the same
+        // shape; the week-ago fill and short cache lifetime
+        // keep that case honest instead of permanent.
+        assertTrue(OpenBusProvider.horizonTruncated(
+                Arrays.asList(Collections.emptyList(),
+                        Collections.emptyList())));
+    }
+
+    @Test
+    public void lastBusAcrossStopsAndLinesPastMidnight() {
+        // Same logic, several shapes: night line, early-ending
+        // line, and a line whose last is after midnight only on
+        // the second night.
+        LastBus night = LastBus.pick(Arrays.asList(
+                arrival(at(0, 23, 55)), arrival(at(1, 1, 14)),
+                arrival(at(1, 3, 5)), arrival(at(1, 5, 30))),
+                at(1, 0, 49), ISRAEL);
+        assertEquals(at(1, 3, 5), night.today.etaEpochMillis);
+        LastBus early = LastBus.pick(Arrays.asList(
+                arrival(at(0, 21, 10)), arrival(at(0, 22, 40)),
+                arrival(at(1, 22, 40))),
+                at(0, 23, 30), ISRAEL);
+        assertEquals(at(0, 22, 40), early.today.etaEpochMillis);
+        assertTrue(early.todayPassed);
+        assertEquals(at(1, 22, 40), early.tomorrow.etaEpochMillis);
+    }
 }

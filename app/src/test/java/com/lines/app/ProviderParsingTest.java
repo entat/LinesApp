@@ -264,4 +264,29 @@ public class ProviderParsingTest {
         assertTrue(result.arrivals.get(2).live);
         assertFalse(result.scheduledOnly);
     }
+
+    @Test
+    public void secondLive_uncappedKeepsLatestDeparture() throws Exception {
+        // Last-bus lookup: more than twelve arrivals before the
+        // last one must not cut it off, on any line.
+        StringBuilder json = new StringBuilder(
+                "{\"incoming_routes\":[");
+        for (int i = 0; i < 20; i++) {
+            if (i > 0) {
+                json.append(",");
+            }
+            json.append("{\"expected_arrival_time\":\"2026-12-23T")
+                    .append(String.format("%02d:%02d:00+02:00", i / 2,
+                            (i % 2) * 30))
+                    .append("\",\"route\":{\"short_name\":\"7\",")
+                    .append("\"to_stop_name\":\"יעד\"}}");
+        }
+        json.append("]}");
+        assertEquals(12, SecondLiveProvider.parse(
+                json.toString(), "7").arrivals.size());
+        ProviderResult all = SecondLiveProvider.parse(
+                json.toString(), "7", 0);
+        assertEquals(20, all.arrivals.size());
+        assertEquals("יעד", all.arrivals.get(19).destination);
+    }
 }

@@ -88,6 +88,17 @@ public class SecondLiveProvider implements ArrivalsProvider {
     /** Parses a response, keeping only the requested line. Visible for tests. */
     static ProviderResult parse(String json, String lineNumber)
             throws ProviderException {
+        return parse(json, lineNumber, 12);
+    }
+
+    /**
+     * Same parse with a caller-chosen cap. The last-bus lookup
+     * needs every arrival: capping at the first twelve hid the
+     * latest departure whenever more than twelve buses came
+     * before it, on any line.
+     */
+    static ProviderResult parse(String json, String lineNumber, int cap)
+            throws ProviderException {
         JsonObject root;
         try {
             root = JsonParser.parseString(json).getAsJsonObject();
@@ -151,9 +162,16 @@ public class SecondLiveProvider implements ArrivalsProvider {
         }
         arrivals.sort(Comparator.comparingLong(a -> a.etaEpochMillis));
         result.scheduledOnly = arrivals.stream().noneMatch(a -> a.live);
-        result.arrivals = arrivals.size() > 12
-                ? new ArrayList<>(arrivals.subList(0, 12)) : arrivals;
+        result.arrivals = cap > 0 && arrivals.size() > cap
+                ? new ArrayList<>(arrivals.subList(0, cap)) : arrivals;
         return result;
+    }
+
+    /** Every arrival of one line at one stop, uncapped. */
+    List<Arrival> fetchAllArrivals(String stopCode, String lineNumber)
+            throws ProviderException {
+        return parse(fetchStopJson(stopCode), lineNumber.trim(), 0)
+                .arrivals;
     }
 
     @Override

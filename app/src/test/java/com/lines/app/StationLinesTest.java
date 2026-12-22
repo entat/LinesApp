@@ -104,4 +104,40 @@ public class StationLinesTest {
                         new StationLines.Option("39", "דרום", "אגד")));
         assertEquals(2, merged.size());
     }
+
+    @Test
+    public void summaryDirectionsDedupeAcrossSources() {
+        // Confirmation summary: both directions, each once, even
+        // when sources dress the terminal differently and the
+        // line name carries a space.
+        java.util.List<StationLines.Option> options =
+                java.util.Arrays.asList(
+                        new StationLines.Option("39", "צפון", "אגד"),
+                        new StationLines.Option("39", "צפון/הורדה", "אגד"),
+                        new StationLines.Option("39", "דרום-1", "אגד"),
+                        new StationLines.Option("39א", "צפון", "אגד"),
+                        new StationLines.Option("80", "מזרח", "אגד"));
+        assertEquals(java.util.Arrays.asList("צפון", "דרום"),
+                StationLines.destinationsFor("39", options));
+        assertEquals(java.util.Collections.singletonList("צפון"),
+                StationLines.destinationsFor("39 א", options));
+        assertEquals(0, StationLines.destinationsFor("999", options)
+                .size());
+        assertEquals(0, StationLines.destinationsFor("39", null)
+                .size());
+    }
+
+    @Test
+    public void mergeUnifiesTerminalDress() {
+        java.util.List<StationLines.Option> merged = StationLines.merge(
+                java.util.Collections.singletonList(
+                        new StationLines.Option("39", "יעד", null,
+                                "מוצא", null, null)),
+                java.util.Collections.singletonList(
+                        new StationLines.Option("39", "יעד/הורדה",
+                                "אגד", null, null, null)));
+        assertEquals(1, merged.size());
+        assertEquals("אגד", merged.get(0).operator);
+        assertEquals("מוצא", merged.get(0).origin);
+    }
 }

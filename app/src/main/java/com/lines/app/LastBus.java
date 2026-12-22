@@ -36,6 +36,44 @@ public final class LastBus {
         this.todayPassed = todayPassed;
     }
 
+    /**
+     * How long a computed last-bus answer may be shown from cache.
+     * The timetable horizon fills in during the evening and live
+     * tails move, so an answer computed hours ago can hide the
+     * real after-midnight last bus (00:04 shown, 01:14 real).
+     * Caching for the whole service day was the general fault,
+     * for every line and stop, not one line's data.
+     */
+    static final long CACHE_TTL_MS = 20 * 60 * 1000L;
+
+    /** Stamps a cache value with its computation time. */
+    static String wrapCache(String message, long nowEpochMillis) {
+        return "@@" + nowEpochMillis + "@@\n" + message;
+    }
+
+    /**
+     * The cached message when it is still fresh, else null.
+     * Values saved by older versions carry no stamp and are
+     * treated as stale, never shown.
+     */
+    static String unwrapCache(String value, long nowEpochMillis) {
+        if (value == null || !value.startsWith("@@")) {
+            return null;
+        }
+        int end = value.indexOf("@@\n", 2);
+        if (end < 0) {
+            return null;
+        }
+        try {
+            long savedAt = Long.parseLong(value.substring(2, end));
+            long age = nowEpochMillis - savedAt;
+            return age >= 0 && age < CACHE_TTL_MS
+                    ? value.substring(end + 3) : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     /** Start (04:00) of the service day containing the given moment. */
     static ZonedDateTime serviceDayStart(long epochMillis, ZoneId zone) {
         ZonedDateTime moment = Instant.ofEpochMilli(epochMillis).atZone(zone);
