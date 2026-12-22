@@ -45,7 +45,7 @@ public class OpenBusProvider implements ArrivalsProvider {
                 + "&arrival_time_from=" + encode(now.toOffsetDateTime().toString())
                 + "&arrival_time_to=" + encode(now.plusHours(36).toOffsetDateTime().toString())
                 + "&limit=20&order_by=" + encode("arrival_time asc");
-        String json = HttpJsonClient.get(url);
+        String json = HttpJsonClient.get(url, 15_000);
         return parse(json, lineNumber.trim(), now.toInstant().toEpochMilli());
     }
 

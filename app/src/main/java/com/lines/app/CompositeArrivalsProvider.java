@@ -1,15 +1,18 @@
 package com.lines.app;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.Consumer;
+
 /**
- * Live-first provider chain:
- *   1. curlbus for real-time arrivals;
- *   2. Open Bus planned timetable when curlbus fails or has no live
- *      departures for this line right now (labelled scheduled-only).
- *
- * This layering is the insurance policy for depending on a third-party
- * live service: if curlbus goes down, signs keep working from the timetable.
- * A future official SIRI provider (via a proxy server holding the
- * RequestorRef) slots in here as the new first choice.
+ * Live-first provider chain, shaped like the fast transit apps:
+ * one request per stop (the live response already carries every line),
+ * live results shown immediately, and the slow timetable fallback only
+ * for lines with nothing live, fetched in parallel in the background
+ * instead of blocking the board line by line.
  */
 public class CompositeArrivalsProvider implements ArrivalsProvider {
 
@@ -18,56 +21,119 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
 
     @Override
     public ProviderResult fetch(String stopCode, String lineNumber) throws ProviderException {
+        List<ProviderResult> results = fetchAllLines(stopCode,
+                java.util.Collections.singletonList(lineNumber), null);
+        return results.isEmpty() ? new ProviderResult() : results.get(0);
+    }
+
+    /**
+     * Fetches every line of a sign with a single live request.
+     * {@code onLiveResults} (nullable) receives the per-line live results
+     * as soon as they arrive, before any timetable fallback, so the UI
+     * can show live times immediately. Returns the final per-line list.
+     */
+    public List<ProviderResult> fetchAllLines(String stopCode, List<String> lines,
+            Consumer<List<ProviderResult>> onLiveResults) throws ProviderException {
+        List<ProviderResult> results = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
         ProviderException liveError = null;
+        String liveStopName = null;
+        String liveStopNameEn = null;
         try {
-            ProviderResult result = live.fetch(stopCode, lineNumber);
-            if (!result.arrivals.isEmpty()) {
-                return result;
+            String json = live.fetchStopJson(stopCode);
+            for (String line : lines) {
+                ProviderResult result = CurlbusProvider.parse(json, stopCode.trim(), line.trim());
+                liveStopName = result.stopName;
+                liveStopNameEn = result.stopNameEn;
+                if (result.arrivals.isEmpty()) {
+                    missing.add(line);
+                } else {
+                    results.add(result);
+                }
             }
-            // Stop exists but nothing live for this line now: fall through
-            // to the timetable so the sign shows the next planned departures.
-            ProviderResult plannedResult = planned.fetch(stopCode, lineNumber);
-            if (plannedResult.stopName == null) {
-                plannedResult.stopName = result.stopName;
-            }
-            if (plannedResult.stopNameEn == null) {
-                plannedResult.stopNameEn = result.stopNameEn;
-            }
-            return plannedResult;
         } catch (ProviderException e) {
             if (e.invalidStop) {
                 throw e;
             }
             liveError = e;
+            missing.addAll(lines);
         }
+        if (!results.isEmpty() && onLiveResults != null) {
+            onLiveResults.accept(new ArrayList<>(results));
+        }
+        if (missing.isEmpty()) {
+            return results;
+        }
+        // Timetable fallback for the missing lines only, in parallel:
+        // this source takes many seconds per query, so serial queries
+        // were the whole twenty-second wait.
+        ExecutorService pool = Executors.newFixedThreadPool(
+                Math.min(4, missing.size()));
         try {
-            ProviderResult plannedResult = planned.fetch(stopCode, lineNumber);
-            if (plannedResult.arrivals.isEmpty() && liveError != null) {
-                // Live check failed and the timetable shows nothing:
-                // that is not proof of no service (the timetable
-                // horizon can be truncated), so report the failure
-                // instead of an empty board.
+            List<Future<ProviderResult>> futures = new ArrayList<>();
+            for (String line : missing) {
+                futures.add(pool.submit(() -> planned.fetch(stopCode, line)));
+            }
+            ProviderException plannedError = null;
+            for (Future<ProviderResult> future : futures) {
+                try {
+                    ProviderResult plannedResult = future.get();
+                    if (plannedResult.stopName == null) {
+                        plannedResult.stopName = liveStopName;
+                    }
+                    if (plannedResult.stopNameEn == null) {
+                        plannedResult.stopNameEn = liveStopNameEn;
+                    }
+                    results.add(plannedResult);
+                } catch (Exception e) {
+                    if (plannedError == null) {
+                        plannedError = e.getCause() instanceof ProviderException
+                                ? (ProviderException) e.getCause()
+                                : new ProviderException(String.valueOf(e.getMessage()));
+                    }
+                }
+            }
+            boolean anyArrivals = false;
+            for (ProviderResult r : results) {
+                if (!r.arrivals.isEmpty()) {
+                    anyArrivals = true;
+                }
+            }
+            if (!anyArrivals && liveError != null) {
                 throw liveError;
             }
-            return plannedResult;
-        } catch (ProviderException plannedError) {
-            throw liveError != null ? liveError : plannedError;
+            if (results.isEmpty() && plannedError != null) {
+                throw plannedError;
+            }
+            if (plannedError != null && !results.isEmpty()) {
+                results.get(0).incomplete = true;
+                results.get(0).errorKind = plannedError.kind;
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
         }
     }
 
     @Override
     public String validate(String stopCode, String lineNumber) {
-        // Open Bus can prove both "stop exists" and "line stops here" from
-        // the timetable, including at night and on Shabbat.
+        // Fast path first: a live arrival for this line proves both the
+        // stop and the line in one quick request. The timetable proof
+        // (two slow queries) is only needed at night or on Shabbat.
+        try {
+            ProviderResult result = live.fetch(stopCode, lineNumber);
+            if (!result.arrivals.isEmpty()) {
+                return null;
+            }
+        } catch (ProviderException e) {
+            if (e.invalidStop) {
+                return "Stop " + stopCode + " was not found. Check the number on the stop sign.";
+            }
+        }
         String plannedResult = planned.validate(stopCode, lineNumber);
         if (plannedResult == null || !plannedResult.startsWith(NETWORK_ERROR_PREFIX)) {
             return plannedResult;
         }
-        // Timetable check unreachable: at least verify the stop live.
-        String liveResult = live.validate(stopCode, lineNumber);
-        if (liveResult == null) {
-            return NETWORK_ERROR_PREFIX + "Could not verify the line right now.";
-        }
-        return liveResult;
+        return NETWORK_ERROR_PREFIX + "Could not verify the line right now.";
     }
 }

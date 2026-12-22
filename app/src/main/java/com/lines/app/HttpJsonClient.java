@@ -23,14 +23,19 @@ final class HttpJsonClient {
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(10_000);
+            connection.setConnectTimeout(Math.min(5_000, readTimeoutMs));
             connection.setReadTimeout(readTimeoutMs);
             connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Accept-Encoding", "gzip");
             connection.setRequestProperty("User-Agent", "LinesApp (Android)");
             int status = connection.getResponseCode();
             InputStream stream = status >= 200 && status < 300
                     ? connection.getInputStream()
                     : connection.getErrorStream();
+            if ("gzip".equalsIgnoreCase(connection.getContentEncoding())
+                    && stream != null) {
+                stream = new java.util.zip.GZIPInputStream(stream);
+            }
             String body = readAll(stream);
             if (status < 200 || status >= 300) {
                 throw new ProviderException("HTTP " + status + " from " + url);

@@ -990,138 +990,55 @@ public class MainActivity extends AppCompatActivity {
         if (adapter != null) {
             adapter.notifyDataSetChanged();
         }
-        ArrivalsProvider provider = liveProvider;
+        CompositeArrivalsProvider provider = liveProvider;
         executor.execute(() -> {
             try {
-                ProviderResult result = fetchAllLines(provider, sign);
+                // Live times appear as soon as the single stop request
+                // returns; the slow timetable fallback for lines with
+                // nothing live fills in afterwards instead of blocking.
+                List<ProviderResult> results = provider.fetchAllLines(
+                        sign.stopCode, sign.lines(), liveResults ->
+                                runOnUiThread(() -> {
+                                    sign.applyResult(mergeLineResults(sign, liveResults));
+                                    adapter.notifyDataSetChanged();
+                                }));
                 runOnUiThread(() -> {
-                  try {
-                    List<Arrival> previousVisible = Freshness
-                            .visibleArrivals(sign,
-                                    System.currentTimeMillis());
-                    sign.applyResult(result);
+                    sign.applyResult(mergeLineResults(sign, results));
                     saveData();
-                    if (adapter != null) {
-                        adapter.notifyDataSetChanged();
-                    }
-                    onSignUpdated(sign, previousVisible);
+                    adapter.notifyDataSetChanged();
                     maybePromptDirections(sign, false);
-                  } catch (RuntimeException ignored) {
-                    // A bad result must not take the board down.
-                  }
                 });
             } catch (ProviderException e) {
                 runOnUiThread(() -> {
-                    // Keep showing the cached arrivals, if any, with an error state.
                     sign.state = SignData.State.ERROR;
                     sign.errorKind = e.kind;
                     sign.errorMessage = e.getMessage();
-                    if (adapter != null) {
-                        adapter.notifyDataSetChanged();
-                    }
-                });
-            } catch (Exception e) {
-                // Any other failure in live data (a shape the feed
-                // never sent before, a saved sign from an older
-                // build) lands as a source error on this sign,
-                // never as an app crash.
-                runOnUiThread(() -> {
-                    sign.state = SignData.State.ERROR;
-                    sign.errorKind = ProviderException.Kind.SOURCE;
-                    sign.errorMessage = e.getMessage();
-                    if (adapter != null) {
-                        adapter.notifyDataSetChanged();
-                    }
+                    adapter.notifyDataSetChanged();
                 });
             }
         });
     }
 
     /**
-     * Fetches every line on the sign and merges arrivals by time.
-     * Destinations are recorded before filtering, so the direction
-     * choice can be offered exactly when a line serves this stop in
-     * more than one direction; chosen directions then filter arrivals.
+     * Records destinations per line (for the direction choice), applies
+     * chosen direction filters, and merges per-line results by time.
      */
-    private ProviderResult fetchAllLines(ArrivalsProvider provider, SignData sign)
-            throws ProviderException {
-        List<ProviderResult> results = new ArrayList<>();
-        ProviderException firstError = null;
-        // Snapshot of what the sign showed before this refresh, so a
-        // line that fails now can keep its own still-reliable times
-        // instead of vanishing next to a line that succeeded.
-        List<Arrival> previous = sign.arrivals == null
-                ? new ArrayList<>() : new ArrayList<>(sign.arrivals);
-        long previousStamp = sign.lastUpdatedEpochMillis;
-        for (String line : sign.lines()) {
-            try {
-                ProviderResult result = provider.fetch(sign.stopCode, line);
-                if (sign.availableDirections == null) {
-                    sign.availableDirections =
-                            new java.util.LinkedHashMap<>();
-                }
-                sign.availableDirections.put(line,
-                        SignData.destinationsOf(result.arrivals, line));
-                result.arrivals = sign.filterByDirection(result.arrivals);
-                results.add(result);
-            } catch (ProviderException e) {
-                if (e.invalidStop) {
-                    throw e;
-                }
-                firstError = recordLineFailure(sign, line, previous,
-                        previousStamp, results, firstError, e);
-            } catch (RuntimeException e) {
-                firstError = recordLineFailure(sign, line, previous,
-                        previousStamp, results, firstError,
-                        new ProviderException("Source error", e));
-            }
-        }
-        if (results.isEmpty() && firstError != null) {
-            throw firstError;
-        }
-        ProviderResult merged = ProviderResult.merge(results);
-        if (firstError != null) {
-            // One line failed: an empty board is not proof of no
-            // service, and a non-empty one may be missing that line.
-            if (merged.arrivals.isEmpty()) {
-                throw firstError;
-            }
-            merged.incomplete = true;
-            merged.errorKind = firstError.kind;
-        }
-        return merged;
-    }
-
-    /**
-     * One line failed: keep its own still-reliable previous times
-     * next to lines that succeeded, and remember the first error.
-     */
-    private ProviderException recordLineFailure(
-            SignData sign, String line, List<Arrival> previous,
-            long previousStamp, List<ProviderResult> results,
-            ProviderException firstError, ProviderException error) {
-        if (firstError == null) {
-            firstError = error;
-        }
-        ProviderResult kept = new ProviderResult();
-        kept.incomplete = true;
-        kept.errorKind = error.kind;
-        kept.fetchedAtEpochMillis = previousStamp;
-        kept.scheduledOnly = true;
-        for (Arrival arrival : previous) {
-            if (arrival != null && arrival.lineNumber != null
-                    && arrival.lineNumber.equalsIgnoreCase(line)) {
-                kept.arrivals.add(arrival);
-                if (arrival.live) {
-                    kept.scheduledOnly = false;
+    private ProviderResult mergeLineResults(SignData sign,
+            List<ProviderResult> results) {
+        for (ProviderResult result : results) {
+            if (!result.arrivals.isEmpty()) {
+                String line = result.arrivals.get(0).lineNumber;
+                java.util.List<String> destinations =
+                        SignData.destinationsOf(result.arrivals, line);
+                java.util.List<String> known = sign.availableDirections.get(line);
+                if (known == null || destinations.size() > known.size()) {
+                    sign.availableDirections.put(line, destinations);
                 }
             }
+            result.arrivals = sign.filterByDirection(
+                    new java.util.ArrayList<>(result.arrivals));
         }
-        kept.arrivals = sign.filterByDirection(kept.arrivals);
-        if (!kept.arrivals.isEmpty()) {
-            results.add(kept);
-        }
-        return firstError;
+        return ProviderResult.merge(results);
     }
 
     /** Inline error inside the add-sign dialog, in sign style. */

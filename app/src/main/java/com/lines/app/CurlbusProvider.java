@@ -33,8 +33,36 @@ public class CurlbusProvider implements ArrivalsProvider {
 
     @Override
     public ProviderResult fetch(String stopCode, String lineNumber) throws ProviderException {
-        String json = HttpJsonClient.get(BASE_URL + stopCode.trim());
-        return parse(json, stopCode.trim(), lineNumber.trim());
+        return parse(fetchStopJson(stopCode), stopCode.trim(), lineNumber.trim());
+    }
+
+    /**
+     * One request for the whole stop: the response already contains every
+     * line serving it, so a multi-line sign must not re-ask per line.
+     * Short timeout: live data that takes longer than this is stale anyway,
+     * and the timetable fallback should start sooner rather than later.
+     */
+    // Short-lived cache: direction lookups and refreshes ask for the
+    // same stop repeatedly within seconds; one answer serves them all.
+    private static String cachedStop;
+    private static String cachedJson;
+    private static long cachedAt;
+
+    String fetchStopJson(String stopCode) throws ProviderException {
+        String code = stopCode.trim();
+        synchronized (CurlbusProvider.class) {
+            if (code.equals(cachedStop) && cachedJson != null
+                    && System.currentTimeMillis() - cachedAt < 20_000) {
+                return cachedJson;
+            }
+        }
+        String json = HttpJsonClient.get(BASE_URL + code, 8_000);
+        synchronized (CurlbusProvider.class) {
+            cachedStop = code;
+            cachedJson = json;
+            cachedAt = System.currentTimeMillis();
+        }
+        return json;
     }
 
     /** Parses a curlbus JSON response, keeping only the requested line. Visible for tests. */
