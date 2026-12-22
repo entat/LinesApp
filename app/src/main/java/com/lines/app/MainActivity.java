@@ -605,9 +605,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * Quiet check for a newer GitHub release, at most once a day.
-     * When one exists the user is offered the download once per
-     * version; Android's installer still asks before installing,
+     * Quiet check for a newer GitHub release, at most once an hour
+     * on launch, so a release published today is offered today.
+     * A dismissed offer returns after a day, not on every launch.
+     * Android's installer still asks before installing,
      * and the new APK must carry the same signing key. Publishing
      * a release with a higher version tag and an APK attached is
      * what triggers this — plain commits do not.
@@ -616,7 +617,7 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences prefs =
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         long lastCheck = safeLong(prefs, "LastUpdateCheck", 0);
-        if (System.currentTimeMillis() - lastCheck < 24L * 60 * 60 * 1000) {
+        if (System.currentTimeMillis() - lastCheck < 60L * 60 * 1000) {
             return;
         }
         String installed;
@@ -638,8 +639,14 @@ public class MainActivity extends AppCompatActivity {
             prefs.edit().putLong("LastUpdateCheck",
                     System.currentTimeMillis()).apply();
             UpdateChecker.Update update = result.update;
-            if (update == null || update.version.equals(
-                    safeString(prefs, "UpdateOffered", null))) {
+            if (update == null) {
+                return;
+            }
+            boolean offeredBefore = update.version.equals(
+                    safeString(prefs, "UpdateOffered", null));
+            long offeredAt = safeLong(prefs, "UpdateOfferedAt", 0);
+            if (offeredBefore && System.currentTimeMillis() - offeredAt
+                    < 24L * 60 * 60 * 1000) {
                 return;
             }
             runOnUiThread(() -> {
@@ -649,6 +656,8 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 prefs.edit().putString("UpdateOffered", update.version)
+                        .putLong("UpdateOfferedAt",
+                                System.currentTimeMillis())
                         .apply();
                 try {
                 SignDialog.showMessage(this,
