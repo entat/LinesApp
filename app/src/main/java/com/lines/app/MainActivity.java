@@ -1181,53 +1181,112 @@ public class MainActivity extends AppCompatActivity {
                     public View getView(int position, View convertView,
                                         ViewGroup parent) {
                         StationLines.Option option = getItem(position);
+                        // Station-sign row, in the app's own design:
+                        // tick, the line number in the sign's colored
+                        // box, then route and operator beside it.
+                        // Colors come from the current theme, so all
+                        // themes keep their own look.
                         TypedValue value = new TypedValue();
                         getTheme().resolveAttribute(
                                 R.attr.signCardText, value, true);
+                        TypedValue boxValue = new TypedValue();
+                        getTheme().resolveAttribute(
+                                R.attr.signCardSecond, boxValue, true);
+                        TypedValue boxTextValue = new TypedValue();
+                        getTheme().resolveAttribute(
+                                R.attr.signCardTextSquare, boxTextValue,
+                                true);
+                        float density = getResources()
+                                .getDisplayMetrics().density;
                         LinearLayout row = new LinearLayout(MainActivity.this);
                         row.setOrientation(LinearLayout.HORIZONTAL);
                         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                        int pad = (int) (10 * getResources()
-                                .getDisplayMetrics().density);
+                        int pad = (int) (10 * density);
                         row.setPadding(pad, pad / 2, pad, pad / 2);
+                        boolean picked = pickedLines.contains(option.line);
                         TextView tick = new TextView(MainActivity.this);
                         tick.setTypeface(dialogFont);
                         tick.setTextSize(24);
                         tick.setTextColor(value.data);
-                        boolean picked = pickedLines.contains(option.line);
                         tick.setText(picked ? "\u2713 " : "\u2610 ");
                         row.addView(tick);
+                        TextView lineBox = new TextView(MainActivity.this);
+                        lineBox.setTypeface(dialogFont);
+                        lineBox.setTextSize(26);
+                        lineBox.setGravity(android.view.Gravity.CENTER);
+                        lineBox.setTextColor(boxTextValue.data);
+                        lineBox.setBackgroundColor(boxValue.data);
+                        lineBox.setMinWidth((int) (64 * density));
+                        lineBox.setPadding(pad / 2, pad / 4, pad / 2,
+                                pad / 4);
+                        lineBox.setText(option.line);
+                        SignAdapter.applySignFonts(lineBox);
+                        LinearLayout.LayoutParams boxParams =
+                                new LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                        boxParams.setMarginEnd(pad);
+                        lineBox.setLayoutParams(boxParams);
+                        row.addView(lineBox);
                         LinearLayout texts = new LinearLayout(MainActivity.this);
                         texts.setOrientation(LinearLayout.VERTICAL);
                         texts.setLayoutParams(new LinearLayout.LayoutParams(
                                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                        TextView title = new TextView(MainActivity.this);
-                        title.setTypeface(dialogFont);
-                        title.setTextSize(24);
-                        title.setTextColor(value.data);
-                        title.setText(option.line);
-                        SignAdapter.applySignFonts(title);
-                        texts.addView(title);
-                        String sub = "";
-                        if (option.destination != null
+                        boolean rtl = getResources().getConfiguration()
+                                .getLayoutDirection()
+                                == View.LAYOUT_DIRECTION_RTL;
+                        String arrow = rtl ? " \u2190 " : " \u2192 ";
+                        String route = "";
+                        if (option.origin != null
+                                && !option.origin.isEmpty()
+                                && option.destination != null
                                 && !option.destination.isEmpty()) {
-                            sub = getString(R.string.towards) + " "
-                                    + localizedName(option.destination, null);
+                            boolean citiesDiffer =
+                                    option.originCity != null
+                                    && option.destinationCity != null
+                                    && !option.originCity.equals(
+                                            option.destinationCity);
+                            route = localizedName(option.origin, null)
+                                    + (citiesDiffer ? ", "
+                                            + localizedName(
+                                                    option.originCity, null)
+                                            : "")
+                                    + arrow
+                                    + localizedName(option.destination,
+                                            null)
+                                    + (citiesDiffer ? ", "
+                                            + localizedName(
+                                                    option.destinationCity,
+                                                    null)
+                                            : "");
+                        } else if (option.destination != null
+                                && !option.destination.isEmpty()) {
+                            route = getString(R.string.towards) + " "
+                                    + localizedName(option.destination,
+                                            null);
+                        }
+                        if (!route.isEmpty()) {
+                            TextView routeView =
+                                    new TextView(MainActivity.this);
+                            routeView.setTypeface(dialogFont);
+                            routeView.setTextSize(20);
+                            routeView.setTextColor(value.data);
+                            routeView.setText(route);
+                            SignAdapter.applySignFonts(routeView);
+                            texts.addView(routeView);
                         }
                         if (option.operator != null
                                 && !option.operator.isEmpty()) {
-                            sub += (sub.isEmpty() ? "" : " \u00b7 ")
-                                    + localizedName(option.operator, null);
-                        }
-                        if (!sub.isEmpty()) {
-                            TextView subView = new TextView(MainActivity.this);
-                            subView.setTypeface(dialogFont);
-                            subView.setTextSize(16);
-                            subView.setTextColor(value.data);
-                            subView.setAlpha(0.75f);
-                            subView.setText(sub);
-                            SignAdapter.applySignFonts(subView);
-                            texts.addView(subView);
+                            TextView operatorView =
+                                    new TextView(MainActivity.this);
+                            operatorView.setTypeface(dialogFont);
+                            operatorView.setTextSize(16);
+                            operatorView.setTextColor(value.data);
+                            operatorView.setAlpha(0.75f);
+                            operatorView.setText(localizedName(
+                                    option.operator, null));
+                            SignAdapter.applySignFonts(operatorView);
+                            texts.addView(operatorView);
                         }
                         row.addView(texts);
                         row.setAlpha(picked ? 1f : 0.85f);

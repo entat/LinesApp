@@ -108,11 +108,15 @@ body[data-theme=dot] footer{color:var(--ink)}
 #fmCard .sb{font-size:20px;opacity:.85}
 #fmCard .btnrow{margin-top:10px}
 body[data-theme=dot] #openMapBtn,body[data-theme=dot] #chooseLinesBtn,body[data-theme=dot] .fmbar,body[data-theme=dot] .fmbar button,body[data-theme=dot] #fmHint,body[data-theme=dot] .fmzoom button,body[data-theme=dot] #fmCard{border-color:var(--accent)}
-#lineOpts{border:3px solid #000;background:#fff;color:#111;max-height:260px;overflow:auto;display:none;margin-top:8px}
-#lineOpts .lo{padding:8px 10px;font-size:24px;font-weight:700;border-bottom:1px solid #999;cursor:pointer}
+#lineOpts{border:3px solid #000;background:var(--sign);color:var(--ink);max-height:320px;overflow:auto;display:none;margin-top:8px}
+#lineOpts .lo{display:flex;align-items:center;gap:10px;padding:8px 10px;font-size:24px;font-weight:700;border-bottom:3px solid #000;cursor:pointer}
+#lineOpts .lo .linebox{min-width:64px;font-size:28px;padding:4px 10px}
+#lineOpts .lo .lotext{flex:1;min-width:0}
+#lineOpts .lo .route{font-size:21px;line-height:1.15}
 #lineOpts .lo .sub2{font-size:17px;font-weight:400;opacity:.75}
 #lineStatus{font-size:19px;margin-top:8px;display:none}
-body[data-theme=dark] #lineOpts{background:#d9dde6;color:#1a1a1a}
+body[data-theme=dot] #lineOpts{border-color:var(--accent)}
+body[data-theme=dot] #lineOpts .lo{border-color:var(--accent)}
 </style>
 </head>
 <body data-theme="yellow">
@@ -278,6 +282,8 @@ function cleanDest(d){if(!d)return '';let x=String(d).split('/')[0];
   return [...new Set(parts)].join(' · ')}
 function destFromLong(long,dir){if(!long)return '';const p=long.split('<->');
   return cleanDest(p.length===2?(dir==='1'?p[1]:p[0]):long)}
+function originFromLong(long,dir){if(!long)return '';const p=long.split('<->');
+  return p.length===2?cleanDest(dir==='1'?p[0]:p[1]):''}
 async function planned(sign,fromMs,toMs,limit){
   const all=[];
   await Promise.all(sign.lines.map(async line=>{
@@ -435,6 +441,7 @@ async function stationLines(code){
     return rows.filter(r=>r.gtfs_route__route_short_name).map(r=>({
       line:String(r.gtfs_route__route_short_name).trim(),
       dest:destFromLong(r.gtfs_route__route_long_name,r.gtfs_route__route_direction),
+      origin:originFromLong(r.gtfs_route__route_long_name,r.gtfs_route__route_direction),
       oper:r.gtfs_route__agency_name||''}))})();
   const liveP=(async()=>{
     const j=await fetchJson('https://api.ginzburg.io/il_transport/siri/get_routes_for_stop/'
@@ -442,13 +449,19 @@ async function stationLines(code){
     return (j.incoming_routes||[]).map(v=>{const route=v.route||{};
       return{line:String(route.short_name||'').trim(),
         dest:cleanDest(route.to_stop_name||''),
+        origin:cleanDest(route.from_stop_name||''),
+        originCity:cleanDest(route.from_city||''),
+        destCity:cleanDest(route.to_city||''),
         oper:(route.agency&&route.agency.name)||''}}).filter(o=>o.line)})();
   const settled=await Promise.allSettled([plannedP,liveP]);
   if(settled.every(r=>r.status==='rejected'))throw new Error('lines');
   const byKey=new Map();
   for(const r of settled)if(r.status==='fulfilled')
     for(const o of r.value){const k=o.line.toLowerCase()+'|'+o.dest;
-      if(!byKey.has(k))byKey.set(k,o)}
+      if(!byKey.has(k))byKey.set(k,o);
+      else{const e=byKey.get(k);
+        for(const f of ['origin','originCity','destCity','oper'])
+          if(!e[f]&&o[f])e[f]=o[f]}}
   const num=l=>{const m=l.match(/^\d+/);return m?+m[0]:1e9};
   return [...byKey.values()].sort((a,b)=>num(a.line)-num(b.line)
     ||a.line.localeCompare(b.line)||a.dest.localeCompare(b.dest));
@@ -467,10 +480,18 @@ async function loadLineOpts(code){
   if(!opts.length){status.textContent=t().noLines;return}
   status.textContent=t().pickLines;
   const draw=()=>{box.innerHTML=opts.map(o=>{
-    const sub=[o.dest?t().towards+' '+o.dest:'',o.oper].filter(Boolean).join(' · ');
+    const cities=o.originCity&&o.destCity&&o.originCity!==o.destCity;
+    const arrow=document.documentElement.dir==='rtl'?' ← ':' → ';
+    const route=o.origin&&o.dest
+      ?o.origin+(cities?', '+o.originCity:'')+arrow+o.dest+(cities?', '+o.destCity:'')
+      :(o.dest?t().towards+' '+o.dest:'');
     return '<div class="lo" data-line="'+esc(o.line)+'">'
-      +(picked.has(o.line)?'✓ ':'☐ ')+esc(o.line)
-      +(sub?'<div class="sub2">'+esc(sub)+'</div>':'')+'</div>'}).join('');
+      +'<span>'+(picked.has(o.line)?'✓':'☐')+'</span>'
+      +'<span class="linebox">'+esc(o.line)+'</span>'
+      +'<span class="lotext">'
+      +(route?'<div class="route">'+esc(route)+'</div>':'')
+      +(o.oper?'<div class="sub2">'+esc(o.oper)+'</div>':'')
+      +'</span></div>'}).join('');
     box.querySelectorAll('.lo').forEach(el=>el.onclick=()=>{
       const line=el.dataset.line;
       if(picked.has(line))picked.delete(line);else picked.add(line);

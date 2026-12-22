@@ -32,11 +32,23 @@ public class StationLines {
         public final String line;
         public final String destination;
         public final String operator;
+        public final String origin;
+        public final String originCity;
+        public final String destinationCity;
 
         public Option(String line, String destination, String operator) {
+            this(line, destination, operator, null, null, null);
+        }
+
+        public Option(String line, String destination, String operator,
+                      String origin, String originCity,
+                      String destinationCity) {
             this.line = line;
             this.destination = destination;
             this.operator = operator;
+            this.origin = origin;
+            this.originCity = originCity;
+            this.destinationCity = destinationCity;
         }
     }
 
@@ -109,13 +121,17 @@ public class StationLines {
             if (line == null || line.trim().isEmpty()) {
                 continue;
             }
+            String longName = asString(row.get(
+                    "gtfs_route__route_long_name"));
+            String direction = asString(row.get(
+                    "gtfs_route__route_direction"));
             options.add(new Option(line.trim(),
                     OpenBusProvider.destinationFromLongName(
-                            asString(row.get(
-                                    "gtfs_route__route_long_name")),
-                            asString(row.get(
-                                    "gtfs_route__route_direction"))),
-                    asString(row.get("gtfs_route__agency_name"))));
+                            longName, direction),
+                    asString(row.get("gtfs_route__agency_name")),
+                    OpenBusProvider.originFromLongName(
+                            longName, direction),
+                    null, null));
         }
         return merge(options, null);
     }
@@ -145,21 +161,14 @@ public class StationLines {
                 if (line == null || line.trim().isEmpty()) {
                     continue;
                 }
-                String destination = asString(route.get("to_stop_name"));
-                if (destination != null) {
-                    int slash = destination.indexOf('/');
-                    if (slash >= 0) {
-                        destination = destination.substring(0, slash);
-                    }
-                    destination = destination.trim();
-                    if (destination.isEmpty()) {
-                        destination = null;
-                    }
-                }
                 JsonObject agency = asObject(route.get("agency"));
-                options.add(new Option(line.trim(), destination,
+                options.add(new Option(line.trim(),
+                        cleanTerminal(asString(route.get("to_stop_name"))),
                         agency == null ? null
-                                : asString(agency.get("name"))));
+                                : asString(agency.get("name")),
+                        cleanTerminal(asString(route.get("from_stop_name"))),
+                        cleanTerminal(asString(route.get("from_city"))),
+                        cleanTerminal(asString(route.get("to_city")))));
             }
         }
         return merge(options, null);
@@ -180,10 +189,24 @@ public class StationLines {
                         + "|" + (option.destination == null
                         ? "" : option.destination.trim());
                 Option existing = byKey.get(key);
-                if (existing == null
-                        || (existing.operator == null
-                        && option.operator != null)) {
+                if (existing == null) {
                     byKey.put(key, option);
+                } else {
+                    // Fill whatever one source knows and the other
+                    // does not, so the row can show the full route
+                    // and the operator together.
+                    byKey.put(key, new Option(existing.line,
+                            existing.destination,
+                            existing.operator != null
+                                    ? existing.operator : option.operator,
+                            existing.origin != null
+                                    ? existing.origin : option.origin,
+                            existing.originCity != null
+                                    ? existing.originCity
+                                    : option.originCity,
+                            existing.destinationCity != null
+                                    ? existing.destinationCity
+                                    : option.destinationCity));
                 }
             }
         }
@@ -194,6 +217,19 @@ public class StationLines {
                 .thenComparing(o -> o.destination == null
                         ? "" : o.destination));
         return merged;
+    }
+
+    /** Terminal name before the street slash, or null. */
+    private static String cleanTerminal(String name) {
+        if (name == null) {
+            return null;
+        }
+        int slash = name.indexOf('/');
+        if (slash >= 0) {
+            name = name.substring(0, slash);
+        }
+        name = name.trim();
+        return name.isEmpty() || name.equals("-") ? null : name;
     }
 
     private static int numericPart(String line) {

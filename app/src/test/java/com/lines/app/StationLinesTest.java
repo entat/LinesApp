@@ -35,6 +35,7 @@ public class StationLinesTest {
         assertEquals("39א", options.get(1).line);
         assertEquals("80", options.get(2).line);
         assertEquals("ד", options.get(0).destination);
+        assertEquals("ג", options.get(0).origin);
         assertEquals("אגד", options.get(0).operator);
     }
 
@@ -43,7 +44,10 @@ public class StationLinesTest {
             throws Exception {
         String json = "{\"incoming_routes\":["
                 + "{\"route\":{\"short_name\":\"402\","
+                + "\"from_stop_name\":\"מוצא/רחוב\","
+                + "\"from_city\":\"ירושלים\","
                 + "\"to_stop_name\":\"יעד/הורדה\","
+                + "\"to_city\":\"תל אביב יפו\","
                 + "\"agency\":{\"name\":\"אגד\"}}},"
                 + "{\"route\":{\"short_name\":\"402\","
                 + "\"to_stop_name\":\"יעד/הורדה\","
@@ -52,6 +56,25 @@ public class StationLinesTest {
         assertEquals(1, options.size());
         assertEquals("402", options.get(0).line);
         assertEquals("יעד", options.get(0).destination);
+        assertEquals("מוצא", options.get(0).origin);
+        assertEquals("ירושלים", options.get(0).originCity);
+        assertEquals("תל אביב יפו", options.get(0).destinationCity);
+        assertEquals("אגד", options.get(0).operator);
+    }
+
+    @Test
+    public void mergeFillsRouteAndOperatorFromEitherSource() {
+        List<StationLines.Option> merged = StationLines.merge(
+                java.util.Collections.singletonList(
+                        new StationLines.Option("39", "יעד", null,
+                                "מוצא", null, null)),
+                java.util.Collections.singletonList(
+                        new StationLines.Option("39", "יעד", "אגד",
+                                null, "ירושלים", "ירושלים")));
+        assertEquals(1, merged.size());
+        assertEquals("מוצא", merged.get(0).origin);
+        assertEquals("אגד", merged.get(0).operator);
+        assertEquals("ירושלים", merged.get(0).originCity);
     }
 
     @Test

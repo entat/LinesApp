@@ -245,6 +245,19 @@ public class OpenBusProvider implements ArrivalsProvider {
      * Only the terminal name before the "/" is kept: the full string is far
      * too long for a sign row (e.g. "מסוף רכבת קיסריה פרדס חנה/הורדה-...").
      */
+    /** The other end of the route, for the line picker. */
+    static String originFromLongName(String longName, String direction) {
+        if (longName == null) {
+            return null;
+        }
+        String[] parts = longName.split("<->", -1);
+        if (parts.length != 2) {
+            return null;
+        }
+        return destinationFromLongName(longName,
+                "1".equals(direction) ? "2" : "1");
+    }
+
     static String destinationFromLongName(String longName, String direction) {
         if (longName == null) {
             return null;
