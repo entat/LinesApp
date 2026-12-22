@@ -254,7 +254,11 @@ async function liveArrivals2(sign){
     if(!eta)continue;
     const key=line+'|'+Math.floor(eta/60000)+'|'+route.to_stop_name;
     if(seen.has(key))continue;seen.add(key);
-    out.push({line,eta,live:true,dest:route.to_stop_name||'',
+    // A journey not yet departed carries aimed_arrival_time equal
+    // to expected: that is the timetable, not live. Only a missing
+    // aimed time or a moved expected time is a real prediction.
+    const aimed=Date.parse(v.aimed_arrival_time);
+    out.push({line,eta,live:!aimed||aimed!==eta,dest:route.to_stop_name||'',
       oper:(route.agency&&route.agency.name)||'',cancelled:false});
   }
   return {name:(j.stop_info&&j.stop_info.name)||'',arrivals:out};

@@ -134,10 +134,23 @@ public class SecondLiveProvider implements ArrivalsProvider {
                 if (agency != null) {
                     operator = asString(agency.get("name"));
                 }
-                arrivals.add(new Arrival(line, destination, operator, eta, true));
+                // Not every row here is a live prediction. Verified
+                // 2026-12-22 evening at stops 9895 and 21558: a
+                // journey that has not departed yet carries
+                // aimed_arrival_time with expected_arrival_time
+                // exactly equal to it, which is the timetable, not
+                // a vehicle position. A monitored journey has no
+                // aimed time, or an expected time that moved away
+                // from it. Marking all rows live painted the whole
+                // board green, timetable rows included.
+                long aimed = parseEta(
+                        asString(visit.get("aimed_arrival_time")));
+                boolean live = aimed <= 0 || aimed != eta;
+                arrivals.add(new Arrival(line, destination, operator, eta, live));
             }
         }
         arrivals.sort(Comparator.comparingLong(a -> a.etaEpochMillis));
+        result.scheduledOnly = arrivals.stream().noneMatch(a -> a.live);
         result.arrivals = arrivals.size() > 12
                 ? new ArrayList<>(arrivals.subList(0, 12)) : arrivals;
         return result;

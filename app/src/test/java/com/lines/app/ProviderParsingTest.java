@@ -235,4 +235,33 @@ public class ProviderParsingTest {
         assertEquals(1, alef.arrivals.size());
         assertTrue(alef.arrivals.get(0).live);
     }
+
+    @Test
+    public void secondLive_notYetDepartedIsTimetableNotLive() throws Exception {
+        // Shape captured live 2026-12-22 evening from stop 9895:
+        // the monitored 39א has no aimed time, the later 39א has
+        // not departed (origin 20:00) and expected equals aimed,
+        // and a delayed journey has expected moved off aimed.
+        String json = "{\"stop_info\":{\"name\":\"צומת גבעת מרדכי/בייט\"},"
+                + "\"incoming_routes\":["
+                + "{\"eta\":0,\"aimed_arrival_time\":null,"
+                + "\"expected_arrival_time\":\"2026-12-22T19:48:00+02:00\","
+                + "\"route\":{\"short_name\":\"39א\",\"to_stop_name\":\"הארזים\","
+                + "\"agency\":{\"name\":\"אגד\"}}},"
+                + "{\"eta\":24,\"aimed_arrival_time\":\"2026-12-22T20:12:00+02:00\","
+                + "\"expected_arrival_time\":\"2026-12-22T20:12:00+02:00\","
+                + "\"route\":{\"short_name\":\"39א\",\"to_stop_name\":\"הארזים\","
+                + "\"agency\":{\"name\":\"אגד\"}}},"
+                + "{\"eta\":29,\"aimed_arrival_time\":\"2026-12-22T20:17:00+02:00\","
+                + "\"expected_arrival_time\":\"2026-12-22T20:20:00+02:00\","
+                + "\"route\":{\"short_name\":\"39א\",\"to_stop_name\":\"הארזים\","
+                + "\"agency\":{\"name\":\"אגד\"}}}"
+                + "]}";
+        ProviderResult result = SecondLiveProvider.parse(json, "39א");
+        assertEquals(3, result.arrivals.size());
+        assertTrue(result.arrivals.get(0).live);
+        assertFalse(result.arrivals.get(1).live);
+        assertTrue(result.arrivals.get(2).live);
+        assertFalse(result.scheduledOnly);
+    }
 }
