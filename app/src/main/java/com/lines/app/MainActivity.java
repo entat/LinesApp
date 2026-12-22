@@ -378,6 +378,7 @@ public class MainActivity extends AppCompatActivity {
         adapter.setOnLastBusClickListener(
                 position -> toggleLastBus(signDataList.get(position), position));
         recyclerView.setAdapter(adapter);
+        SignShortcuts.publish(this, signDataList);
         scrollToWidgetSign(recyclerView);
         for (SignData sign : signDataList) {
             try {
@@ -1995,6 +1996,7 @@ public class MainActivity extends AppCompatActivity {
                     new ArrayList<>(signDataList));
             prefs.edit().putString(KEY_DATA_LIST, json).apply();
             SignWidgetProvider.updateAll(this);
+            SignShortcuts.publish(this, signDataList);
         } catch (RuntimeException ignored) {
             // Saving must never crash the board.
         }

@@ -7,6 +7,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import java.text.SimpleDateFormat;
@@ -37,6 +39,23 @@ public class SignWidgetProvider extends AppWidgetProvider {
                 }
             } catch (RuntimeException ignored) {
                 // A widget must never crash the launcher.
+            } finally {
+                pending.finish();
+            }
+        }).start();
+    }
+
+    /** Resized on the home screen: redraw for the new size. */
+    @Override
+    public void onAppWidgetOptionsChanged(Context context,
+                                          AppWidgetManager manager,
+                                          int widgetId,
+                                          Bundle newOptions) {
+        PendingResult pending = goAsync();
+        new Thread(() -> {
+            try {
+                updateOne(context, manager, widgetId);
+            } catch (RuntimeException ignored) {
             } finally {
                 pending.finish();
             }
@@ -128,11 +147,37 @@ public class SignWidgetProvider extends AppWidgetProvider {
             PendingIntent pending = PendingIntent.getActivity(context,
                     widgetId, open, PendingIntent.FLAG_UPDATE_CURRENT
                             | PendingIntent.FLAG_IMMUTABLE);
+            applySize(manager, widgetId, views);
             views.setOnClickPendingIntent(R.id.widget_root, pending);
         } catch (RuntimeException ignored) {
             // Show whatever was built so far rather than nothing.
         }
         manager.updateAppWidget(widgetId, views);
+    }
+
+    /**
+     * Small placements show fewer rows instead of clipping: one
+     * row under 80dp tall, two under 120dp, all three above that.
+     * Launchers that report no size get the full sign.
+     */
+    private static void applySize(AppWidgetManager manager,
+                                  int widgetId, RemoteViews views) {
+        int heightDp = 0;
+        try {
+            Bundle options = manager.getAppWidgetOptions(widgetId);
+            if (options != null) {
+                heightDp = options.getInt(
+                        AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        int rows = WidgetLogic.visibleRows(heightDp);
+        views.setViewVisibility(R.id.widget_row_2,
+                rows >= 2 ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_row_3,
+                rows >= 3 ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_footer,
+                rows >= 2 ? View.VISIBLE : View.GONE);
     }
 
     private static void setRows(RemoteViews views, List<String> rows) {

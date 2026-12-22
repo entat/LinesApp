@@ -55,6 +55,14 @@ public class WidgetLogicTest {
     }
 
     @Test
+    public void smallPlacementsShowFewerRows() {
+        assertEquals(3, WidgetLogic.visibleRows(0));
+        assertEquals(3, WidgetLogic.visibleRows(160));
+        assertEquals(2, WidgetLogic.visibleRows(100));
+        assertEquals(1, WidgetLogic.visibleRows(50));
+    }
+
+    @Test
     public void atMostThreeRowsSoonestFirst() {
         List<String> rows = WidgetLogic.rows(sign(), Arrays.asList(
                 arrival(NOW + 40 * 60_000L, true, NOW),

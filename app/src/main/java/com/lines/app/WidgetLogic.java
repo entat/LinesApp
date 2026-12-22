@@ -14,6 +14,18 @@ final class WidgetLogic {
     }
 
     /**
+     * Arrival rows that fit a placed widget height, so small
+     * placements on tight launcher grids show fewer rows instead
+     * of clipping. Unknown height (0) shows the full sign.
+     */
+    static int visibleRows(int heightDp) {
+        if (heightDp <= 0 || heightDp >= 120) {
+            return MAX_ROWS;
+        }
+        return heightDp >= 80 ? 2 : 1;
+    }
+
+    /**
      * Rows for the widget: only arrivals the freshness rules still
      * allow, soonest first. A filled dot is a live prediction, a
      * hollow dot is the planned timetable, exactly like the sign.
