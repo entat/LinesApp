@@ -366,22 +366,37 @@ document.querySelectorAll('#panel .opt').forEach(b=>b.onclick=()=>{
   if(b.dataset.lang)lang=b.dataset.lang;
   render();tick()});
 /* add sign + stop search */
-let stopsCache=null,chosenStop=null;
-async function loadStops(){
-  if(stopsCache)return stopsCache;
+let stopsCache=null,chosenStop=null,stopsLoading=null;
+async function fetchStops(){
   const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
   const tomorrow=new Date(Date.now()+86400e3).toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});
-  let all=[];
-  for(let off=0;off<40000;off+=10000){
-    const rows=await fetchJson(STRIDE+'/gtfs_stops/list?date_from='+today+'&date_to='+tomorrow
-      +'&limit=10000&offset='+off);
-    all=all.concat(rows);if(rows.length<10000)break;
-  }
-  const seen=new Set();stopsCache=[];
-  for(const r of all){if(r.code==null||seen.has(r.code))continue;seen.add(r.code);
-    stopsCache.push({code:String(r.code),name:r.name||'',city:r.city||'',lat:r.lat||0,lon:r.lon||0})}
-  return stopsCache;
+  // All four pages at once instead of one after another.
+  const pages=await Promise.all([0,10000,20000,30000].map(off=>
+    fetchJson(STRIDE+'/gtfs_stops/list?date_from='+today+'&date_to='+tomorrow
+      +'&limit=10000&offset='+off).catch(()=>[])));
+  const seen=new Set();const out=[];
+  for(const rows of pages)for(const r of rows){
+    if(r.code==null||seen.has(r.code))continue;seen.add(r.code);
+    out.push({code:String(r.code),name:r.name||'',city:r.city||'',lat:r.lat||0,lon:r.lon||0})}
+  if(out.length){stopsCache=out;
+    try{localStorage.setItem('lines.stops',JSON.stringify(
+      {at:Date.now(),stops:out}))}catch(e){}}
+  return stopsCache||out;
 }
+async function loadStops(){
+  if(stopsCache)return stopsCache;
+  // Disk cache of any age shows at once; refresh quietly if old.
+  try{const saved=JSON.parse(localStorage.getItem('lines.stops')||'null');
+    if(saved&&saved.stops&&saved.stops.length){
+      stopsCache=saved.stops;
+      if(Date.now()-saved.at>7*86400e3)fetchStops().catch(()=>{});
+      return stopsCache;
+    }}catch(e){}
+  if(!stopsLoading)stopsLoading=fetchStops();
+  return stopsLoading;
+}
+// Warm the stop list while the signs load, so the map is ready.
+setTimeout(()=>{loadStops().catch(()=>{})},1500);
 $('#addbtn').onclick=()=>{
   $('#addTitle').textContent=t().addTitle;$('#linesLabel').textContent=t().lines;
   $('#stopLabel').textContent=t().stop;$('#doAdd').textContent=t().doAdd;
