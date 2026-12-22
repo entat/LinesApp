@@ -80,10 +80,4 @@
     <string name="choose_this_station">Elegir esta parada</string>
     <string name="zoom_in">Acercar</string>
     <string name="zoom_out">Alejar</string>
-    <string name="widget_name">Cartel de parada</string>
-    <string name="widget_description">Próximos autobuses de un cartel guardado, en la pantalla de inicio</string>
-    <string name="widget_choose_sign">Elige un cartel para la pantalla de inicio</string>
-    <string name="widget_no_signs">Añade primero un cartel en la aplicación</string>
-    <string name="widget_no_fresh_data">Sin horarios actualizados ahora</string>
-    <string name="widget_updated">Actualizado %1$s</string>
 </resources>

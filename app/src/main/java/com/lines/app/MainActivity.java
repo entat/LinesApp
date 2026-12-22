@@ -327,7 +327,6 @@ public class MainActivity extends AppCompatActivity {
             int chosenTheme = themeIds[i];
             option.setOnClickListener(v -> {
                 prefs.edit().putInt(KEY_THEME, chosenTheme).apply();
-                SignWidgetProvider.updateAll(this);
                 drawerLayout.closeDrawer(GravityCompat.END);
                 recreate();
             });
@@ -378,8 +377,6 @@ public class MainActivity extends AppCompatActivity {
         adapter.setOnLastBusClickListener(
                 position -> toggleLastBus(signDataList.get(position), position));
         recyclerView.setAdapter(adapter);
-        SignShortcuts.publish(this, signDataList);
-        scrollToWidgetSign(recyclerView);
         for (SignData sign : signDataList) {
             try {
                 preloadLastBus(sign);
@@ -412,25 +409,6 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** A tap on the home-screen widget opens its sign. */
-    private void scrollToWidgetSign(RecyclerView recyclerView) {
-        try {
-            String stopCode = getIntent() == null ? null
-                    : getIntent().getStringExtra(
-                            SignWidgetProvider.EXTRA_STOP_CODE);
-            if (stopCode == null) {
-                return;
-            }
-            for (int i = 0; i < signDataList.size(); i++) {
-                if (stopCode.equals(signDataList.get(i).stopCode)) {
-                    recyclerView.scrollToPosition(i);
-                    refreshSign(signDataList.get(i));
-                    return;
-                }
-            }
-        } catch (RuntimeException ignored) {
-        }
-    }
 
     @Override
     protected void onNewIntent(Intent intent) {
@@ -438,8 +416,7 @@ public class MainActivity extends AppCompatActivity {
         setIntent(intent);
         RecyclerView recyclerView = findViewById(R.id.recyclerView);
         if (recyclerView != null) {
-            scrollToWidgetSign(recyclerView);
-        }
+            }
     }
 
     @Override
@@ -1995,8 +1972,6 @@ public class MainActivity extends AppCompatActivity {
             String json = new Gson().toJson(
                     new ArrayList<>(signDataList));
             prefs.edit().putString(KEY_DATA_LIST, json).apply();
-            SignWidgetProvider.updateAll(this);
-            SignShortcuts.publish(this, signDataList);
         } catch (RuntimeException ignored) {
             // Saving must never crash the board.
         }
