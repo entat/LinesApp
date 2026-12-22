@@ -191,6 +191,26 @@ final class StationMapLogic {
     }
 
     /**
+     * Whether a touch counts as a tap on the map rather than a drag
+     * or a pinch: one finger, lifted near where it landed, without
+     * resting so long that it was really a press-and-hold. The
+     * allowances are finger-sized on purpose; a stricter test is
+     * what made station taps feel dead.
+     */
+    static boolean isTap(double downX, double downY, double upX,
+                         double upY, long downTimeMillis,
+                         long upTimeMillis, double maxMovePx,
+                         boolean multiTouch) {
+        if (multiTouch) {
+            return false;
+        }
+        if (upTimeMillis - downTimeMillis > 700) {
+            return false;
+        }
+        return Math.hypot(upX - downX, upY - downY) <= maxMovePx;
+    }
+
+    /**
      * Closest stop to a point, or null for an empty list. Used when a
      * cluster is tapped at maximum zoom and cannot break up further
      * (stops at nearly the same spot, e.g. opposite sides of a road).

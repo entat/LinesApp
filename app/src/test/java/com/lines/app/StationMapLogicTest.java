@@ -150,6 +150,25 @@ public class StationMapLogicTest {
     }
 
     @Test
+    public void tapCountsDespiteFingerWobble() {
+        // Clean tap, and one whose finger slid a little and rested.
+        assertTrue(StationMapLogic.isTap(100, 100, 100, 100,
+                0, 120, 72, false));
+        assertTrue(StationMapLogic.isTap(100, 100, 130, 140,
+                0, 600, 72, false));
+    }
+
+    @Test
+    public void dragPinchAndHoldAreNotTaps() {
+        assertFalse(StationMapLogic.isTap(100, 100, 300, 100,
+                0, 200, 72, false));
+        assertFalse(StationMapLogic.isTap(100, 100, 100, 100,
+                0, 200, 72, true));
+        assertFalse(StationMapLogic.isTap(100, 100, 100, 100,
+                0, 1500, 72, false));
+    }
+
+    @Test
     public void emptyAreaHasNoMarkers() {
         List<StopSearch.Stop> stops = new ArrayList<>();
         stops.add(stop("1", 32.08, 34.78));

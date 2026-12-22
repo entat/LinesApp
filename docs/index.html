@@ -435,27 +435,33 @@ function makeStopMap(s,onPin){
     zoom=nz;const wa=256*2**zoom;
     cx=frx*2**zoom-(fx-r.width/2)*2**zoom/wa;
     cy=fry*2**zoom-(fy-r.height/2)*2**zoom/wa;draw()}
-  const pointers=new Map();let downAt=null,downPos=null,pinchD=0;
+  const pointers=new Map();let downAt=null,downPos=null,pinchD=0,dragging=false;
+  const posOf=e=>{const r=wrap.getBoundingClientRect();
+    return[e.clientX-r.left,e.clientY-r.top]};
   wrap.addEventListener('pointerdown',e=>{wrap.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId,[e.offsetX,e.offsetY]);
-    if(pointers.size===1){downAt=Date.now();downPos=[e.offsetX,e.offsetY]}
+    const[x,y]=posOf(e);pointers.set(e.pointerId,[x,y]);
+    if(pointers.size===1){downAt=Date.now();downPos=[x,y];dragging=false}
     if(pointers.size===2){const p=[...pointers.values()];
       pinchD=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])}});
   wrap.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;
-    const prev=pointers.get(e.pointerId);
-    pointers.set(e.pointerId,[e.offsetX,e.offsetY]);
-    if(pointers.size===1){cx-=(e.offsetX-prev[0])/256;cy-=(e.offsetY-prev[1])/256;draw()}
+    const prev=pointers.get(e.pointerId),[x,y]=posOf(e);
+    pointers.set(e.pointerId,[x,y]);
+    if(pointers.size===1){
+      /* map stays put until a real drag starts, so tap wobble
+         does not slide the pin out from under the finger */
+      if(!dragging&&downPos&&Math.hypot(x-downPos[0],y-downPos[1])>10)dragging=true;
+      if(dragging){cx-=(x-prev[0])/256;cy-=(y-prev[1])/256;draw()}}
     else if(pointers.size===2){const p=[...pointers.values()];
       const d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);
       if(pinchD>0)zoomBy(Math.log2(d/pinchD),(p[0][0]+p[1][0])/2,(p[0][1]+p[1][1])/2);
       pinchD=d}});
-  function endPointer(e){const wasSingle=pointers.size===1;
+  function endPointer(e){const wasSingle=pointers.size===1,[x,y]=posOf(e);
     pointers.delete(e.pointerId);
-    if(wasSingle&&downPos&&Date.now()-downAt<400
-      &&Math.hypot(e.offsetX-downPos[0],e.offsetY-downPos[1])<8){
+    if(wasSingle&&downPos&&Date.now()-downAt<700
+      &&Math.hypot(x-downPos[0],y-downPos[1])<=24){
       const r=wrap.getBoundingClientRect(),[px,py]=pinPos(r.width,r.height);
-      if(Math.hypot(e.offsetX-px,e.offsetY-(py-28))<=32
-        ||Math.hypot(e.offsetX-px,e.offsetY-py)<=26)onPin()}
+      if(Math.hypot(x-px,y-(py-28))<=44
+        ||Math.hypot(x-px,y-py)<=44)onPin()}
     downPos=null}
   wrap.addEventListener('pointerup',endPointer);
   wrap.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);downPos=null});
@@ -624,7 +630,7 @@ $('#fmOut').onclick=()=>{const r=$('#fmMap').getBoundingClientRect();
 window.addEventListener('resize',()=>{if(fm.open)fmSchedule()});
 (function(){
   const wrap=$('#fmMap'),pointers=new Map();
-  let downAt=0,downPos=null,pinchD=0,lastTap=null,lastManualZoom=0;
+  let downAt=0,downPos=null,pinchD=0,lastTap=null,lastManualZoom=0,dragging=false;
   const pos=e=>{const r=wrap.getBoundingClientRect();
     return[e.clientX-r.left,e.clientY-r.top]};
   wrap.addEventListener('pointerdown',e=>{
@@ -632,7 +638,7 @@ window.addEventListener('resize',()=>{if(fm.open)fmSchedule()});
     wrap.setPointerCapture(e.pointerId);
     const[x,y]=pos(e);pointers.set(e.pointerId,[x,y]);
     fm.needCenter=false;
-    if(pointers.size===1){downAt=Date.now();downPos=[x,y]}
+    if(pointers.size===1){downAt=Date.now();downPos=[x,y];dragging=false}
     if(pointers.size===2){const p=[...pointers.values()];
       pinchD=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])}});
   wrap.addEventListener('pointermove',e=>{
@@ -640,11 +646,13 @@ window.addEventListener('resize',()=>{if(fm.open)fmSchedule()});
     const prev=pointers.get(e.pointerId),[x,y]=pos(e);
     pointers.set(e.pointerId,[x,y]);
     if(pointers.size===1){
-      const dx=x-prev[0],dy=y-prev[1];
-      if(dx||dy){const world=256*2**fm.zoom;
+      /* map stays put until a real drag starts, so tap wobble
+         does not slide the station out from under the finger */
+      if(!dragging&&downPos&&Math.hypot(x-downPos[0],y-downPos[1])>10){
+        dragging=true;fmHideCard()}
+      if(dragging){const dx=x-prev[0],dy=y-prev[1],world=256*2**fm.zoom;
         fm.cfx=Math.max(0,Math.min(1,fm.cfx-dx/world));
         fm.cfy=Math.max(0,Math.min(1,fm.cfy-dy/world));
-        if(downPos&&Math.hypot(x-downPos[0],y-downPos[1])>10)fmHideCard();
         fmSchedule()}
     }else if(pointers.size===2){
       const p=[...pointers.values()];
@@ -656,7 +664,7 @@ window.addEventListener('resize',()=>{if(fm.open)fmSchedule()});
     let best=null,bd=1e9;
     for(const m of fm.markers){
       const d=Math.hypot(x-m.x,y-m.y);
-      if(d<=m.r+12&&d<bd){bd=d;best=m}}
+      if(d<=m.r+20&&d<bd){bd=d;best=m}}
     if(best&&best.stop){lastTap=null;fmShowCard(best.stop);return}
     if(best){lastTap=null; /* cluster: center on it and zoom in */
       const r=wrap.getBoundingClientRect(),world=256*2**fm.zoom;
@@ -671,8 +679,8 @@ window.addEventListener('resize',()=>{if(fm.open)fmSchedule()});
   function endPointer(e){
     const wasSingle=pointers.size===1,[x,y]=pos(e);
     pointers.delete(e.pointerId);
-    if(wasSingle&&downPos&&Date.now()-downAt<400
-      &&Math.hypot(x-downPos[0],y-downPos[1])<8)tap(x,y);
+    if(wasSingle&&downPos&&Date.now()-downAt<700
+      &&Math.hypot(x-downPos[0],y-downPos[1])<=24)tap(x,y);
     downPos=null}
   wrap.addEventListener('pointerup',endPointer);
   wrap.addEventListener('pointercancel',e=>{

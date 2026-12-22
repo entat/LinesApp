@@ -84,6 +84,17 @@ final class TileMapView extends View {
     private float lastTouchX;
     private float lastTouchY;
     private boolean moved;
+    // Own tap tracking. GestureDetector alone never delivered the
+    // tap: SimpleOnGestureListener.onDown returns false by default,
+    // and the system then ignores the rest of the gesture, so
+    // onSingleTapUp was never called and tapping a station or the
+    // pin did nothing. Taps are therefore recognised here, on the
+    // raw touch stream, with a generous finger-sized allowance.
+    private float downX;
+    private float downY;
+    private long downTimeMillis;
+    private boolean multiTouch;
+    private boolean dragging;
 
     /** One pinned stop; tapping the pin chooses it. */
     TileMapView(Context context, double lat, double lon,
@@ -142,39 +153,21 @@ final class TileMapView extends View {
         gestureDetector = new GestureDetector(context,
                 new GestureDetector.SimpleOnGestureListener() {
                     @Override
-                    public boolean onDoubleTap(MotionEvent e) {
-                        zoomBy(1.0, e.getX(), e.getY(), true, true);
+                    public boolean onDown(MotionEvent e) {
+                        // Must return true, or the detector ignores
+                        // the rest of the gesture (this was the bug
+                        // that made station taps do nothing).
                         return true;
                     }
 
                     @Override
-                    public boolean onSingleTapUp(MotionEvent e) {
-                        if (mapListener != null) {
-                            StationMapLogic.Marker marker =
-                                    markerAt(e.getX(), e.getY());
-                            if (marker != null) {
-                                double tileX = centerX + (e.getX()
-                                        - getWidth() / 2.0)
-                                        / (TILE_PX * density);
-                                double tileY = centerY + (e.getY()
-                                        - getHeight() / 2.0)
-                                        / (TILE_PX * density);
-                                mapListener.onMarkerTap(marker,
-                                        StationMapLogic.latForTileY(
-                                                tileY, zoom),
-                                        StationMapLogic.lonForTileX(
-                                                tileX, zoom));
-                                return true;
-                            }
-                            return false;
-                        }
-                        if (nearPin(e.getX(), e.getY())
-                                && pinListener != null) {
-                            pinListener.onPinTap();
-                            return true;
-                        }
-                        return false;
+                    public boolean onDoubleTap(MotionEvent e) {
+                        zoomBy(1.0, e.getX(), e.getY(), true, true);
+                        return true;
                     }
+                    // Single taps are handled in onTouchEvent itself,
+                    // so a tap still counts when the finger wobbles
+                    // a little or rests a moment before lifting.
                 });
     }
 
@@ -246,10 +239,29 @@ final class TileMapView extends View {
         notifyViewport(false, true);
     }
 
+    /** A tap on the map: choose the station or pin under it. */
+    private void handleTap(float x, float y) {
+        if (mapListener != null) {
+            StationMapLogic.Marker marker = markerAt(x, y);
+            if (marker == null) {
+                return;
+            }
+            double tileX = centerX + (x - getWidth() / 2.0)
+                    / (TILE_PX * density);
+            double tileY = centerY + (y - getHeight() / 2.0)
+                    / (TILE_PX * density);
+            mapListener.onMarkerTap(marker,
+                    StationMapLogic.latForTileY(tileY, zoom),
+                    StationMapLogic.lonForTileX(tileX, zoom));
+        } else if (pinListener != null && nearPin(x, y)) {
+            pinListener.onPinTap();
+        }
+    }
+
     /** Nearest marker within a finger's reach of the tap, if any. */
     private StationMapLogic.Marker markerAt(float x, float y) {
         StationMapLogic.Marker best = null;
-        double bestDistance = 32 * density;
+        double bestDistance = 44 * density;
         for (StationMapLogic.Marker marker : markers) {
             float[] pos = screenPos(marker.lat, marker.lon);
             // A single stop's pin head sits above its tip; accept
@@ -290,11 +302,12 @@ final class TileMapView extends View {
     private boolean nearPin(float x, float y) {
         float[] pin = pinScreen();
         float density = getResources().getDisplayMetrics().density;
-        float r = 30f * density;
-        // Pin head sits above the tip; accept taps on either.
-        float headY = pin[1] - 30f * density;
+        float r = 44f * density;
+        // Pin head sits above the tip; accept taps on either, and
+        // anywhere along the pin between them.
+        float headY = pin[1] - 28.5f * density;
         return Math.hypot(x - pin[0], y - headY) <= r
-                || Math.hypot(x - pin[0], y - pin[1]) <= r * 0.8;
+                || Math.hypot(x - pin[0], y - pin[1]) <= r;
     }
 
     private void zoomBy(double delta, float focusX, float focusY,
@@ -330,25 +343,42 @@ final class TileMapView extends View {
             case MotionEvent.ACTION_DOWN:
                 lastTouchX = event.getX();
                 lastTouchY = event.getY();
+                downX = event.getX();
+                downY = event.getY();
+                downTimeMillis = event.getEventTime();
                 moved = false;
+                dragging = false;
+                multiTouch = false;
                 if (getParent() != null) {
                     getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // A second finger means pinch, never a tap.
+                multiTouch = true;
+                dragging = false;
+                break;
             case MotionEvent.ACTION_MOVE:
                 if (event.getPointerCount() == 1
                         && !scaleDetector.isInProgress()) {
-                    float dx = event.getX() - lastTouchX;
-                    float dy = event.getY() - lastTouchY;
-                    if (Math.abs(dx) + Math.abs(dy) > 2) {
+                    // The map stays put until the finger has clearly
+                    // started a drag, so the small wobble of a tap
+                    // does not slide the station out from under it.
+                    if (!dragging && Math.hypot(event.getX() - downX,
+                            event.getY() - downY) > 12 * density) {
+                        dragging = true;
                         moved = true;
+                        lastTouchX = event.getX();
+                        lastTouchY = event.getY();
                     }
-                    // One tile unit at the current zoom is
-                    // TILE_PX*density screen pixels.
-                    centerX -= dx / (TILE_PX * density);
-                    centerY -= dy / (TILE_PX * density);
-                    invalidate();
-                    if (moved) {
+                    if (dragging) {
+                        float dx = event.getX() - lastTouchX;
+                        float dy = event.getY() - lastTouchY;
+                        // One tile unit at the current zoom is
+                        // TILE_PX*density screen pixels.
+                        centerX -= dx / (TILE_PX * density);
+                        centerY -= dy / (TILE_PX * density);
+                        invalidate();
                         notifyViewport(true, false);
                     }
                 }
@@ -356,7 +386,6 @@ final class TileMapView extends View {
                 lastTouchY = event.getY();
                 break;
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
                 if (getParent() != null) {
                     getParent().requestDisallowInterceptTouchEvent(false);
                 }
@@ -364,7 +393,20 @@ final class TileMapView extends View {
                     // Final resting position always refreshes markers.
                     notifyViewport(true, true);
                 }
+                if (StationMapLogic.isTap(downX, downY,
+                        event.getX(), event.getY(), downTimeMillis,
+                        event.getEventTime(), 24 * density, multiTouch)) {
+                    handleTap(event.getX(), event.getY());
+                }
                 performClick();
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                if (moved) {
+                    notifyViewport(true, true);
+                }
                 break;
             default:
                 break;
