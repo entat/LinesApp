@@ -80,4 +80,10 @@
     <string name="choose_this_station">Choose this station</string>
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
+    <string name="widget_name">Station sign</string>
+    <string name="widget_description">Next buses for one saved sign, on the home screen</string>
+    <string name="widget_choose_sign">Choose a sign for the home screen</string>
+    <string name="widget_no_signs">Add a sign in the app first</string>
+    <string name="widget_no_fresh_data">No up-to-date times right now</string>
+    <string name="widget_updated">Updated %1$s</string>
 </resources>

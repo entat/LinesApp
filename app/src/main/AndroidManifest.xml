@@ -24,6 +24,27 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SignWidgetConfigureActivity"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".SignWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sign_widget_info" />
+        </receiver>
+
         <!-- Lets AppCompat store the per-app language choice on
              Android versions before the system per-app language
              setting existed. -->

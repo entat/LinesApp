@@ -80,4 +80,10 @@
     <string name="choose_this_station">בחר תחנה זו</string>
     <string name="zoom_in">הגדלה</string>
     <string name="zoom_out">הקטנה</string>
+    <string name="widget_name">שלט תחנה</string>
+    <string name="widget_description">האוטובוסים הבאים של שלט שמור, על מסך הבית</string>
+    <string name="widget_choose_sign">בחר שלט למסך הבית</string>
+    <string name="widget_no_signs">הוסף קודם שלט באפליקציה</string>
+    <string name="widget_no_fresh_data">אין זמנים עדכניים כרגע</string>
+    <string name="widget_updated">עודכן %1$s</string>
 </resources>
