@@ -42,27 +42,49 @@ public class CurlbusProvider implements ArrivalsProvider {
      * Short timeout: live data that takes longer than this is stale anyway,
      * and the timetable fallback should start sooner rather than later.
      */
-    // Short-lived cache: direction lookups and refreshes ask for the
-    // same stop repeatedly within seconds; one answer serves them all.
-    private static String cachedStop;
-    private static String cachedJson;
-    private static long cachedAt;
+    // Short-lived per-stop cache with in-flight dedupe: refreshes,
+    // direction lookups and signs sharing a stop ask repeatedly
+    // within seconds; one answer serves them all, and concurrent
+    // asks for the same stop share one request instead of racing.
+    private static final java.util.Map<String, String[]> JSON_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String,
+            java.util.concurrent.CompletableFuture<String>> IN_FLIGHT =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     String fetchStopJson(String stopCode) throws ProviderException {
         String code = stopCode.trim();
-        synchronized (CurlbusProvider.class) {
-            if (code.equals(cachedStop) && cachedJson != null
-                    && System.currentTimeMillis() - cachedAt < 20_000) {
-                return cachedJson;
+        String[] hit = JSON_CACHE.get(code);
+        if (hit != null
+                && System.currentTimeMillis() - Long.parseLong(hit[1]) < 25_000) {
+            return hit[0];
+        }
+        java.util.concurrent.CompletableFuture<String> mine =
+                new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.CompletableFuture<String> existing =
+                IN_FLIGHT.putIfAbsent(code, mine);
+        if (existing != null) {
+            try {
+                return existing.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception e) {
+                throw new ProviderException("Live source busy", e);
             }
         }
-        String json = HttpJsonClient.get(BASE_URL + code, 8_000);
-        synchronized (CurlbusProvider.class) {
-            cachedStop = code;
-            cachedJson = json;
-            cachedAt = System.currentTimeMillis();
+        try {
+            String json = HttpJsonClient.get(BASE_URL + code, 8_000);
+            if (JSON_CACHE.size() > 64) {
+                JSON_CACHE.clear();
+            }
+            JSON_CACHE.put(code, new String[]{json,
+                    String.valueOf(System.currentTimeMillis())});
+            mine.complete(json);
+            return json;
+        } catch (ProviderException e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            IN_FLIGHT.remove(code, mine);
         }
-        return json;
     }
 
     /** Parses a curlbus JSON response, keeping only the requested line. Visible for tests. */

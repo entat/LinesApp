@@ -18,6 +18,62 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
 
     private final CurlbusProvider live = new CurlbusProvider();
     private final OpenBusProvider planned = new OpenBusProvider();
+    // Timetable results barely change minute to minute, but the
+    // source takes seconds per query. Cache them: a sign with
+    // nothing live (next bus in 48 minutes, say) then repaints
+    // instantly on refresh instead of waiting on the slow source
+    // every time, and the cache refreshes quietly in the back.
+    private static final long PLANNED_CACHE_MS = 15 * 60 * 1000L;
+    private final java.util.concurrent.ConcurrentHashMap<String, ProviderResult>
+            plannedCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Long>
+            plannedCacheAt = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> plannedRefreshing =
+            java.util.Collections.newSetFromMap(
+                    new java.util.concurrent.ConcurrentHashMap<>());
+
+    private ProviderResult plannedCached(String stopCode, String line)
+            throws ProviderException {
+        String key = stopCode.trim() + "|" + line.trim();
+        ProviderResult cached = plannedCache.get(key);
+        Long at = plannedCacheAt.get(key);
+        long now = System.currentTimeMillis();
+        if (cached != null && at != null
+                && now - at < PLANNED_CACHE_MS) {
+            if (now - at > PLANNED_CACHE_MS / 3
+                    && plannedRefreshing.add(key)) {
+                new Thread(() -> {
+                    try {
+                        ProviderResult fresh =
+                                planned.fetch(stopCode, line);
+                        plannedCache.put(key, fresh);
+                        plannedCacheAt.put(key,
+                                System.currentTimeMillis());
+                    } catch (Exception ignored) {
+                    } finally {
+                        plannedRefreshing.remove(key);
+                    }
+                }).start();
+            }
+            // Copy with only still-upcoming departures.
+            ProviderResult copy = new ProviderResult();
+            copy.stopName = cached.stopName;
+            copy.stopNameEn = cached.stopNameEn;
+            copy.source = cached.source;
+            copy.scheduledOnly = cached.scheduledOnly;
+            copy.arrivals = new ArrayList<>();
+            for (Arrival arrival : cached.arrivals) {
+                if (arrival.etaEpochMillis >= now - 60_000) {
+                    copy.arrivals.add(arrival);
+                }
+            }
+            return copy;
+        }
+        ProviderResult fresh = planned.fetch(stopCode, line);
+        plannedCache.put(key, fresh);
+        plannedCacheAt.put(key, System.currentTimeMillis());
+        return fresh;
+    }
 
     @Override
     public ProviderResult fetch(String stopCode, String lineNumber) throws ProviderException {
@@ -72,7 +128,7 @@ public class CompositeArrivalsProvider implements ArrivalsProvider {
         try {
             List<Future<ProviderResult>> futures = new ArrayList<>();
             for (String line : missing) {
-                futures.add(pool.submit(() -> planned.fetch(stopCode, line)));
+                futures.add(pool.submit(() -> plannedCached(stopCode, line)));
             }
             ProviderException plannedError = null;
             for (Future<ProviderResult> future : futures) {

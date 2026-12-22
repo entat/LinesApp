@@ -117,7 +117,11 @@ public class MainActivity extends AppCompatActivity {
     // returned early for a language change, before loadData().
     private List<SignData> signDataList = new ArrayList<>();
     private SignAdapter adapter;
-    private final ExecutorService executor = Executors.newFixedThreadPool(3);
+    private final ExecutorService executor = Executors.newFixedThreadPool(4);
+    // Last-bus preload runs on its own pool: its slow timetable
+    // queries must never queue ahead of live arrivals refresh.
+    private final ExecutorService lastBusExecutor =
+            Executors.newFixedThreadPool(4);
     // Suggestion directions: wide pool + cache shared across dialog
     // openings, so a direction shows at once the second time.
     private final ExecutorService directionExecutor =
@@ -398,18 +402,21 @@ public class MainActivity extends AppCompatActivity {
         clockLabel.setText(R.string.clock_label);
         SignAdapter.applySignFonts(clockLabel);
 
-        try {
-            checkForUpdate();
-        } catch (RuntimeException ignored) {
-        }
+        handler.postDelayed(() -> {
+            try {
+                checkForUpdate();
+            } catch (RuntimeException ignored) {
+            }
+        }, 3000);
         // Warm the stop list in the background so the station map
-        // and name search open with stops already there.
-        executor.execute(() -> {
+        // and name search open with stops already there. Delayed
+        // a few seconds so live arrivals refresh goes first.
+        handler.postDelayed(() -> lastBusExecutor.execute(() -> {
             try {
                 loadStops();
             } catch (Exception ignored) {
             }
-        });
+        }), 4000);
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -455,6 +462,8 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         executor.shutdownNow();
+        lastBusExecutor.shutdownNow();
+        directionExecutor.shutdownNow();
     }
 
 
@@ -788,6 +797,14 @@ public class MainActivity extends AppCompatActivity {
         }
         sign.lastBusExpanded = true;
         String cached = lastBusCache.get(lastBusKey(sign));
+        if (cached == null) {
+            cached = safeString(getSharedPreferences(
+                    PREFS_NAME, MODE_PRIVATE),
+                    "LastBus|" + lastBusKey(sign), null);
+            if (cached != null) {
+                lastBusCache.put(lastBusKey(sign), cached);
+            }
+        }
         if (cached != null) {
             sign.lastBusText = cached;
             adapter.notifyItemChanged(position);
@@ -812,11 +829,25 @@ public class MainActivity extends AppCompatActivity {
         return sb.toString();
     }
 
-    /** Warms the last-bus cache in the background for one sign. */
+    /**
+     * Warms the last-bus cache in the background for one sign.
+     * Called for every saved sign at launch, so tapping
+     * "last tonight" shows the answer immediately. Results are
+     * also kept on disk for the current service day, so reopening
+     * the app the same day needs no wait at all.
+     */
     private void preloadLastBus(SignData sign) {
-        if (!lastBusCache.containsKey(lastBusKey(sign))) {
-            loadLastBus(sign, false);
+        String key = lastBusKey(sign);
+        if (lastBusCache.containsKey(key)) {
+            return;
         }
+        String saved = safeString(getSharedPreferences(
+                PREFS_NAME, MODE_PRIVATE), "LastBus|" + key, null);
+        if (saved != null) {
+            lastBusCache.put(key, saved);
+            return;
+        }
+        loadLastBus(sign, false);
     }
 
     private void loadLastBus(SignData sign, boolean showWhenReady) {
@@ -830,15 +861,36 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         try {
-        executor.execute(() -> {
+        lastBusExecutor.execute(() -> {
             String message;
             boolean ok = false;
             try {
                 OpenBusProvider provider = new OpenBusProvider();
+                // Every line at once, not one after the other.
+                java.util.Map<String, List<Arrival>> byLine =
+                        new java.util.concurrent.ConcurrentHashMap<>();
+                ExecutorService linePool =
+                        Executors.newFixedThreadPool(
+                                Math.max(1, sign.lines().size()));
+                try {
+                    List<Future<?>> pending = new ArrayList<>();
+                    for (String line : sign.lines()) {
+                        pending.add(linePool.submit(() -> {
+                            byLine.put(line,
+                                    provider.fetchTodayAndTomorrow(
+                                            sign.stopCode, line));
+                            return null;
+                        }));
+                    }
+                    for (Future<?> future : pending) {
+                        future.get();
+                    }
+                } finally {
+                    linePool.shutdownNow();
+                }
                 StringBuilder sb = new StringBuilder();
                 for (String line : sign.lines()) {
-                    List<Arrival> all = provider.fetchTodayAndTomorrow(
-                            sign.stopCode, line);
+                    List<Arrival> all = byLine.get(line);
                     String chosen = sign.chosenDirection(line);
                     if (chosen != null) {
                         List<Arrival> filtered = new ArrayList<>();
@@ -866,6 +918,10 @@ public class MainActivity extends AppCompatActivity {
             lastBusLoading.remove(key);
             if (ok) {
                 lastBusCache.put(key, message);
+                // Keep for the rest of this service day (the key
+                // carries the date, so it expires on its own).
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                        .putString("LastBus|" + key, message).apply();
             }
             if (showWhenReady || sign.lastBusExpanded) {
                 String result = message;
@@ -1003,12 +1059,28 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    @SuppressLint("NotifyDataSetChanged")
-    private void refreshSign(SignData sign) {
-        sign.state = SignData.State.LOADING;
-        if (adapter != null) {
+    private final java.util.Set<SignData> refreshing =
+            java.util.Collections.newSetFromMap(
+                    new java.util.concurrent.ConcurrentHashMap<>());
+
+    private void notifySignChanged(SignData sign) {
+        if (adapter == null) {
+            return;
+        }
+        int pos = signDataList == null ? -1 : signDataList.indexOf(sign);
+        if (pos >= 0) {
+            adapter.notifyItemChanged(pos);
+        } else {
             adapter.notifyDataSetChanged();
         }
+    }
+
+    private void refreshSign(SignData sign) {
+        if (!refreshing.add(sign)) {
+            return; // already in flight: tap/interval duplicates merge
+        }
+        sign.state = SignData.State.LOADING;
+        notifySignChanged(sign);
         CompositeArrivalsProvider provider = liveProvider;
         executor.execute(() -> {
             try {
@@ -1019,20 +1091,22 @@ public class MainActivity extends AppCompatActivity {
                         sign.stopCode, sign.lines(), liveResults ->
                                 runOnUiThread(() -> {
                                     sign.applyResult(mergeLineResults(sign, liveResults));
-                                    adapter.notifyDataSetChanged();
+                                    notifySignChanged(sign);
                                 }));
                 runOnUiThread(() -> {
+                    refreshing.remove(sign);
                     sign.applyResult(mergeLineResults(sign, results));
-                    saveData();
-                    adapter.notifyDataSetChanged();
+                    saveDataSoon();
+                    notifySignChanged(sign);
                     maybePromptDirections(sign, false);
                 });
             } catch (ProviderException e) {
                 runOnUiThread(() -> {
+                    refreshing.remove(sign);
                     sign.state = SignData.State.ERROR;
                     sign.errorKind = e.kind;
                     sign.errorMessage = e.getMessage();
-                    adapter.notifyDataSetChanged();
+                    notifySignChanged(sign);
                 });
             }
         });
@@ -1235,7 +1309,6 @@ public class MainActivity extends AppCompatActivity {
             // to delete) instead of blocking the screen.
             SignData newSign = new SignData(lines, station);
             signDataList.add(newSign);
-            preloadLastBus(newSign);
             saveData();
             adapter.notifyDataSetChanged();
             dialogHolder[0].dismiss();
@@ -1463,7 +1536,7 @@ public class MainActivity extends AppCompatActivity {
                 directionExecutor.execute(() -> {
                     try {
                         ProviderResult result =
-                                liveProvider.fetch(stop.code, typedLine);
+                                new CurlbusProvider().fetch(stop.code, typedLine);
                         for (Arrival arrival : result.arrivals) {
                             String dest = cleanDestination(localizedName(
                                     arrival.destination,
@@ -1673,7 +1746,7 @@ public class MainActivity extends AppCompatActivity {
             }
             directionExecutor.execute(() -> {
                 try {
-                    ProviderResult result = liveProvider.fetch(stop.code, line);
+                    ProviderResult result = new CurlbusProvider().fetch(stop.code, line);
                     for (Arrival arrival : result.arrivals) {
                         String dest = cleanDestination(localizedName(
                                 arrival.destination, arrival.destinationEn));
@@ -1683,7 +1756,9 @@ public class MainActivity extends AppCompatActivity {
                             break;
                         }
                     }
+                    directions.putIfAbsent(key, "");
                 } catch (Exception ignored) {
+                    directions.putIfAbsent(key, "");
                     // Direction is a hint, never a blocker.
                 }
             });
@@ -1886,17 +1961,33 @@ public class MainActivity extends AppCompatActivity {
         executor.execute(() -> {
             String error = null;
             String failedLine = null;
+            // Lines validate in parallel: at night each check can
+            // take seconds on the timetable source, and sequential
+            // checks multiplied that by the line count.
+            java.util.List<java.util.concurrent.Future<String[]>> checks =
+                    new java.util.ArrayList<>();
+            ExecutorService checkPool = Executors.newFixedThreadPool(
+                    Math.max(1, Math.min(4, sign.lines().size())));
             for (String line : sign.lines()) {
-                error = provider.validate(sign.stopCode, line);
-                if (error != null) {
-                    failedLine = line;
-                    break;
+                checks.add(checkPool.submit(() -> new String[]{line,
+                        provider.validate(sign.stopCode, line)}));
+            }
+            checkPool.shutdown();
+            for (java.util.concurrent.Future<String[]> check : checks) {
+                try {
+                    String[] r = check.get();
+                    if (r[1] != null && error == null) {
+                        error = r[1];
+                        failedLine = r[0];
+                    }
+                } catch (Exception ignored) {
                 }
             }
             if (error == null
                     || error.startsWith(ArrivalsProvider.NETWORK_ERROR_PREFIX)) {
                 // Verified, or could not verify (offline): load arrivals;
                 // the sign shows its own loading/error state either way.
+                preloadLastBus(sign);
                 runOnUiThread(() -> refreshSign(sign));
             } else {
                 final String message = getString(R.string.line_error,
@@ -1915,6 +2006,38 @@ public class MainActivity extends AppCompatActivity {
         });
         } catch (RuntimeException ignored) {
         }
+    }
+
+    /** Drops last-bus cache entries from previous service days. */
+    private void pruneStaleLastBusCache() {
+        try {
+            SharedPreferences prefs =
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String today = LastBus.serviceDayStart(
+                    System.currentTimeMillis(),
+                    OpenBusProvider.ISRAEL).toLocalDate().toString();
+            SharedPreferences.Editor editor = null;
+            for (String key : prefs.getAll().keySet()) {
+                if (key.startsWith("LastBus|") && !key.contains(today)) {
+                    if (editor == null) {
+                        editor = prefs.edit();
+                    }
+                    editor.remove(key);
+                }
+            }
+            if (editor != null) {
+                editor.apply();
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private final Runnable pendingSave = this::saveData;
+
+    /** Coalesces the burst of saves when many signs finish together. */
+    private void saveDataSoon() {
+        handler.removeCallbacks(pendingSave);
+        handler.postDelayed(pendingSave, 800);
     }
 
     private void saveData() {

@@ -135,13 +135,17 @@ final class StationMapLogic {
     }
 
     /**
-     * Markers for the visible area, at most {@code maxMarkers} of
-     * them. Few enough stops: one marker each. Too many: the area is
-     * split into a square grid (8x8 for the usual cap of 80, so the
-     * marker count can never pass the cap) and each cell with more
-     * than one stop becomes one cluster marker showing its count.
-     * Zooming in shrinks the area, so clusters break up into single
-     * stops on their own.
+     * Markers for the visible area, at most about {@code maxMarkers}
+     * of them. Few enough stops: one marker each. Too many: stops
+     * cluster on a fixed world grid. The grid is anchored to
+     * absolute coordinates (never to the viewport) and its cell
+     * size is a power of two chosen from the visible span, so
+     * panning does not move cell borders: the same stops stay in
+     * the same cluster with the same count while dragging. Cells
+     * are counted whole, including stops just outside the edge, so
+     * a cluster number does not change as it slides on or off
+     * screen. Zooming in shrinks the span, the cell size halves at
+     * fixed thresholds, and clusters break up on their own.
      */
     static List<Marker> markers(List<StopSearch.Stop> stops,
                                 Bounds bounds, int maxMarkers) {
@@ -156,35 +160,57 @@ final class StationMapLogic {
         }
         int cellsPerSide = Math.max(1,
                 (int) Math.floor(Math.sqrt(maxMarkers)));
-        double cellLat = (bounds.maxLat - bounds.minLat) / cellsPerSide;
-        double cellLon = (bounds.maxLon - bounds.minLon) / cellsPerSide;
-        Map<Integer, List<StopSearch.Stop>> cells = new LinkedHashMap<>();
-        for (StopSearch.Stop stop : visible) {
-            int row = cellLat > 0
-                    ? (int) ((stop.lat - bounds.minLat) / cellLat) : 0;
-            int col = cellLon > 0
-                    ? (int) ((stop.lon - bounds.minLon) / cellLon) : 0;
-            row = Math.max(0, Math.min(cellsPerSide - 1, row));
-            col = Math.max(0, Math.min(cellsPerSide - 1, col));
-            cells.computeIfAbsent(row * cellsPerSide + col,
-                    key -> new ArrayList<>()).add(stop);
+        double span = Math.max(bounds.maxLat - bounds.minLat,
+                bounds.maxLon - bounds.minLon);
+        // Power-of-two cell size: stable across small zoom changes,
+        // and identical for every pan at the same zoom.
+        double cell = Math.pow(2, Math.ceil(
+                Math.log(span / cellsPerSide) / Math.log(2)));
+        if (!(cell > 0) || Double.isInfinite(cell)) {
+            cell = span / cellsPerSide;
         }
-        List<Integer> keys = new ArrayList<>(cells.keySet());
+        // Pad by one cell so every cell touching the viewport is
+        // counted whole, not clipped at the screen edge.
+        Bounds padded = new Bounds(bounds.minLat - cell,
+                bounds.maxLat + cell, bounds.minLon - cell,
+                bounds.maxLon + cell);
+        Map<Long, List<StopSearch.Stop>> cells = new LinkedHashMap<>();
+        for (StopSearch.Stop stop : visibleStops(stops, padded)) {
+            long row = (long) Math.floor(stop.lat / cell);
+            long col = (long) Math.floor(stop.lon / cell);
+            long key = (row << 32) ^ (col & 0xffffffffL);
+            cells.computeIfAbsent(key,
+                    k -> new ArrayList<>()).add(stop);
+        }
+        List<Long> keys = new ArrayList<>(cells.keySet());
         Collections.sort(keys);
-        for (int key : keys) {
-            List<StopSearch.Stop> cell = cells.get(key);
-            if (cell.size() == 1) {
-                StopSearch.Stop stop = cell.get(0);
-                markers.add(new Marker(stop.lat, stop.lon, cell));
+        for (long key : keys) {
+            List<StopSearch.Stop> cellStops = cells.get(key);
+            double lat = 0;
+            double lon = 0;
+            for (StopSearch.Stop stop : cellStops) {
+                lat += stop.lat;
+                lon += stop.lon;
+            }
+            lat /= cellStops.size();
+            lon /= cellStops.size();
+            // Only cells touching the viewport are drawn; their
+            // count and centre come from the whole cell, so both
+            // stay put while panning.
+            long row = key >> 32;
+            long col = (int) key;
+            boolean touches = (row + 1) * cell >= bounds.minLat
+                    && row * cell <= bounds.maxLat
+                    && (col + 1) * cell >= bounds.minLon
+                    && col * cell <= bounds.maxLon;
+            if (!touches) {
+                continue;
+            }
+            if (cellStops.size() == 1) {
+                StopSearch.Stop stop = cellStops.get(0);
+                markers.add(new Marker(stop.lat, stop.lon, cellStops));
             } else {
-                double lat = 0;
-                double lon = 0;
-                for (StopSearch.Stop stop : cell) {
-                    lat += stop.lat;
-                    lon += stop.lon;
-                }
-                markers.add(new Marker(lat / cell.size(),
-                        lon / cell.size(), cell));
+                markers.add(new Marker(lat, lon, cellStops));
             }
         }
         return markers;

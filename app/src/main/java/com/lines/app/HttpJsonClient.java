@@ -43,11 +43,10 @@ final class HttpJsonClient {
             return body;
         } catch (IOException | RuntimeException e) {
             throw new ProviderException("Network error: " + e.getMessage(), e);
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
         }
+        // No disconnect(): the body was fully read and closed, so the
+        // connection returns to the keep-alive pool and the next request
+        // to the same host skips the TCP+TLS handshake.
     }
 
     private static String readAll(InputStream stream) throws IOException {

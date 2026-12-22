@@ -176,4 +176,38 @@ public class StationMapLogicTest {
         assertTrue(StationMapLogic.markers(
                 new ArrayList<>(), JERUSALEM).isEmpty());
     }
+
+    @Test
+    public void panningKeepsClusterCountsStable() {
+        List<StopSearch.Stop> stops = new ArrayList<>();
+        for (int row = 0; row < 20; row++) {
+            for (int col = 0; col < 20; col++) {
+                stops.add(stop(row + "-" + col,
+                        31.705 + row * 0.007, 35.155 + col * 0.006));
+            }
+        }
+        // Same area, panned by small amounts: every cluster that
+        // appears in both views must keep its exact count, because
+        // the grid is anchored to the world, not the viewport.
+        java.util.Map<String, Integer> first = new java.util.HashMap<>();
+        for (StationMapLogic.Marker m :
+                StationMapLogic.markers(stops, JERUSALEM)) {
+            if (m.isCluster()) {
+                first.put(m.stops.get(0).code, m.count());
+            }
+        }
+        assertFalse(first.isEmpty());
+        for (double shift : new double[]{0.001, 0.003, 0.007}) {
+            StationMapLogic.Bounds panned = new StationMapLogic.Bounds(
+                    JERUSALEM.minLat + shift, JERUSALEM.maxLat + shift,
+                    JERUSALEM.minLon + shift, JERUSALEM.maxLon + shift);
+            for (StationMapLogic.Marker m :
+                    StationMapLogic.markers(stops, panned)) {
+                Integer before = first.get(m.stops.get(0).code);
+                if (before != null && m.isCluster()) {
+                    assertEquals(before.intValue(), m.count());
+                }
+            }
+        }
+    }
 }

@@ -196,15 +196,27 @@ const save=()=>{localStorage.setItem('lines.signs',JSON.stringify(signs));
 const fmt=ms=>new Date(ms).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Jerusalem'});
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+const routeMem={};
 async function fetchJson(url,opts){
   // curlbus sends no CORS headers, so browsers need a public proxy;
-  // Stride answers browsers directly. Try direct first, then proxies.
-  const attempts=[url,
-    'https://corsproxy.link/?url='+encodeURIComponent(url),
-    'https://api.allorigins.win/raw?url='+encodeURIComponent(url)];
+  // Stride answers browsers directly. Remember which route worked
+  // per host so later calls skip the doomed attempts.
+  const host=new URL(url).host;
+  const routes=[u=>u,
+    u=>'https://corsproxy.link/?url='+encodeURIComponent(u),
+    u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u)];
+  const order=routeMem[host]!=null
+    ?[routeMem[host],...routes.keys()].filter((v,i,a)=>a.indexOf(v)===i)
+    :[...routes.keys()];
   let lastErr;
-  for(const u of attempts){
-    try{const r=await fetch(u,opts);if(!r.ok)throw new Error(r.status);
+  for(const i of order){
+    try{
+      const ctl=new AbortController();
+      const timer=setTimeout(()=>ctl.abort(),12000);
+      const r=await fetch(routes[i](url),{...opts,signal:ctl.signal});
+      clearTimeout(timer);
+      if(!r.ok)throw new Error(r.status);
+      routeMem[host]=i;
       return await r.json()}catch(e){lastErr=e}
   }
   throw lastErr||new Error('net');
@@ -238,7 +250,7 @@ function destFromLong(long,dir){if(!long)return '';const p=long.split('<->');
   return cleanDest(p.length===2?(dir==='1'?p[1]:p[0]):long)}
 async function planned(sign,fromMs,toMs,limit){
   const all=[];
-  for(const line of sign.lines){
+  await Promise.all(sign.lines.map(async line=>{
     const u=STRIDE+'/gtfs_ride_stops/list?gtfs_stop__code='+encodeURIComponent(sign.stop)
       +'&gtfs_route__route_short_name='+encodeURIComponent(line)
       +'&arrival_time_from='+encodeURIComponent(new Date(fromMs).toISOString())
@@ -248,10 +260,14 @@ async function planned(sign,fromMs,toMs,limit){
     for(const r of rows)all.push({line,eta:Date.parse(r.arrival_time),live:false,
       dest:destFromLong(r.gtfs_route__route_long_name,r.gtfs_route__route_direction),
       oper:r.gtfs_route__agency_name||'',name:r.gtfs_stop__name});
-  }
+  }));
   return all.filter(a=>a.eta).sort((a,b)=>a.eta-b.eta);
 }
 async function refreshSign(sign,el){
+  if(sign._busy)return;sign._busy=true;
+  try{await refreshSignInner(sign,el)}finally{sign._busy=false}
+}
+async function refreshSignInner(sign,el){
   const body=el.querySelector('.body'),status=el.querySelector('.statustext');
   try{
     let res=await liveArrivals(sign).catch(()=>null);
@@ -275,7 +291,7 @@ async function refreshSign(sign,el){
         +'<div class="sub"><span class="dot'+(a.live?'':' hollow')+'"></span> '
         +esc((a.dest||'').split('/')[0])+(a.oper?' · '+esc(a.oper):'')
         +(a.cancelled?' · ✕':'')+'</div></div>'}).join('');
-    status.textContent=t().updated;
+    sign._html=body.innerHTML;status.textContent=t().updated;
   }catch(e){
     body.innerHTML='<div class="msg">'+t().err+'</div>';status.textContent='';
   }
@@ -310,7 +326,7 @@ async function toggleLast(sign,el){
       +(a.dest?' · '+esc(a.dest.split('/')[0]):'')).join('<br>'):t().noTrips;
   }catch(e){box.textContent=t().err}
 }
-function render(){
+function render(noFetch){
   document.documentElement.lang=lang;
   document.documentElement.dir=lang==='he'?'rtl':'ltr';
   document.body.dataset.theme=theme;
@@ -345,7 +361,9 @@ function render(){
       if(a==='down'&&i<signs.length-1)[signs[i+1],signs[i]]=[signs[i],signs[i+1]];
       save();render()});
     wrap.appendChild(el);
-    refreshSign(sign,el);
+    if(noFetch&&sign._html){el.querySelector('.body').innerHTML=sign._html;
+      el.querySelector('.statustext').textContent=t().updated}
+    else refreshSign(sign,el);
   });
   save();
 }
@@ -364,7 +382,7 @@ $('#settings').onclick=e=>{if(e.target.id==='settings'||e.target.id==='closeSett
 document.querySelectorAll('#panel .opt').forEach(b=>b.onclick=()=>{
   if(b.dataset.theme)theme=b.dataset.theme;
   if(b.dataset.lang)lang=b.dataset.lang;
-  render();tick()});
+  render(true);tick()});
 /* add sign + stop search */
 let stopsCache=null,chosenStop=null,stopsLoading=null;
 async function fetchStops(){
@@ -525,19 +543,25 @@ function fmDraw(){
       g.drawImage(im,w/2+(tx-ccx)*dt,h/2+(ty-ccy)*dt,dt,dt)}
   fm.markers=[];
   if(fm.stops){
-    /* grid cell sized so at most ~80 markers are ever drawn */
-    const cell=Math.max(54,Math.ceil(Math.sqrt(w*h/80)));
+    /* World-anchored grid: cell borders are fixed in world
+       coordinates (power-of-two size by zoom), never tied to the
+       screen, so panning keeps the same clusters and counts.
+       Cells are counted whole, including stops just off screen. */
+    const cellFrac=64/(256*2**Math.floor(fm.zoom));
     const buckets=new Map();let total=0;
+    const padX=cellFrac*world,padY=cellFrac*world;
     for(const s of fm.stops){
       const x=w/2+(s.fx-fm.cfx)*world,y=h/2+(s.fy-fm.cfy)*world;
-      if(x<-40||x>w+40||y<-40||y>h+40)continue;
+      if(x<-padX||x>w+padX||y<-padY||y>h+padY)continue;
       if(x>=0&&x<=w&&y>=0&&y<=h)total++;
-      const k=Math.floor(x/cell)+':'+Math.floor(y/cell);
+      const k=Math.floor(s.fx/cellFrac)+':'+Math.floor(s.fy/cellFrac);
       let b=buckets.get(k);
-      if(!b){b={n:0,sx:0,sy:0,first:s};buckets.set(k,b)}
-      b.n++;b.sx+=x;b.sy+=y}
+      if(!b){b={n:0,sfx:0,sfy:0,first:s};buckets.set(k,b)}
+      b.n++;b.sfx+=s.fx;b.sfy+=s.fy}
     for(const b of buckets.values()){
-      const x=b.sx/b.n,y=b.sy/b.n;
+      const x=w/2+(b.sfx/b.n-fm.cfx)*world,
+            y=h/2+(b.sfy/b.n-fm.cfy)*world;
+      if(x<-40||x>w+40||y<-40||y>h+40)continue;
       if(b.n===1){
         const sel=fm.sel&&fm.sel.code===b.first.code,rad=sel?15:12;
         g.beginPath();g.arc(x,y,rad,0,7);g.fillStyle='#c81e1e';g.fill();
