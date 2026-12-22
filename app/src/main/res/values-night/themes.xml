@@ -9,6 +9,7 @@
         <item name="signCardThird">@color/white</item>
         <item name="signCardText">@color/black</item>
         <item name="signCardTextLine">@color/green</item>
+        <item name="signClockText">@color/black</item>
         <item name="signCardTextSquare">@color/white</item>
 
         <item name="signVerticalDivider">@color/white</item>
@@ -26,6 +27,7 @@
         <item name="signCardThird">@color/theme_orange_bg</item>
         <item name="signCardText">@color/theme_orange_text</item>
         <item name="signCardTextLine">@color/theme_orange_text</item>
+        <item name="signClockText">@color/theme_orange_text</item>
         <item name="signCardTextSquare">@color/theme_orange_text</item>
 
         <item name="signVerticalDivider">@color/theme_orange_text</item>
@@ -43,6 +45,7 @@
         <item name="signCardThird">@color/theme_lcd_bg</item>
         <item name="signCardText">@color/theme_lcd_text</item>
         <item name="signCardTextLine">@color/theme_lcd_text</item>
+        <item name="signClockText">@color/theme_lcd_text</item>
         <item name="signCardTextSquare">@color/theme_lcd_text</item>
 
         <item name="signVerticalDivider">@color/theme_lcd_text</item>
@@ -61,6 +64,7 @@
         <item name="signCardThird">@color/theme_dark_head</item>
         <item name="signCardText">@color/theme_dark_text</item>
         <item name="signCardTextLine">@color/theme_dark_live</item>
+        <item name="signClockText">@color/theme_dark_text</item>
         <item name="signCardTextSquare">@color/theme_dark_on_blue</item>
         <item name="signVerticalDivider">@color/theme_dark_head</item>
         <item name="signFontFamily">@font/default_font</item>

@@ -61,7 +61,7 @@
                     android:autoSizeMaxTextSize="54sp"
                     android:maxLines="1"
                     android:textStyle="bold"
-                    android:textColor="?attr/signCardTextLine"
+                    android:textColor="?attr/signClockText"
                     android:fontFamily="?attr/signFontFamily"
                     android:text="--:--" />
 
@@ -143,7 +143,7 @@
                     android:layout_marginTop="34dp"
                     android:gravity="center"
                     android:alpha="0.8"
-                    android:textColor="?attr/signCardTextLine"
+                    android:textColor="?attr/signClockText"
                     android:textSize="17sp"
                     android:textStyle="bold"
                     android:fontFamily="?attr/signFontFamily"
@@ -156,7 +156,7 @@
                     android:layout_marginBottom="28dp"
                     android:gravity="center"
                     android:includeFontPadding="false"
-                    android:textColor="?attr/signCardTextLine"
+                    android:textColor="?attr/signClockText"
                     android:textSize="72sp"
                     android:textStyle="bold"
                     android:fontFamily="?attr/signFontFamily"
